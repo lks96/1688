@@ -70,3 +70,16 @@
   border-top: 1px solid #ebdfc3;
   color: #796747;
 }
+
+.forecast {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+
+.forecast b {
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}

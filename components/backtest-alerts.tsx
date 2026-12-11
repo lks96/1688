@@ -3,10 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import {
-  BACKTEST_ALERT_PAGES, BACKTEST_ALERT_THRESHOLD, appendBacktestAlert,
-  SCORING_SOURCES, type BacktestAlert,
+  BACKTEST_ALERT_PAGES, BACKTEST_ALERT_THRESHOLD, buildOmissionAlerts, type BacktestAlert,
 } from '@/lib/backtest-alerts';
-import { backtestFrequentRankNumbers, FREQUENT_RANK_PLANS } from '@/lib/omission-backtest';
 import type { Analysis } from '@/lib/model';
 import { formatGapModes } from '@/lib/gap-modes';
 import styles from './backtest-alerts.module.css';
@@ -14,23 +12,17 @@ import styles from './backtest-alerts.module.css';
 type AlertPage = BacktestAlert['page'];
 type HistoryAlerts = { alerts: BacktestAlert[]; warning: string | null };
 
-function omissionAlerts(modes: Analysis['omissionModes'] | undefined): BacktestAlert[] {
-  if (!modes) return [];
-  const alerts: BacktestAlert[] = [];
-  for (const [scope, label] of SCORING_SOURCES) {
-    const backtest = modes[scope].backtest;
-    const methods = [
-      { name: '评分前10码 · 每期固定10元', rows: backtest.rows },
-      ...FREQUENT_RANK_PLANS.map(([id, name]) => ({
-        name: `频率前10名次 · ${name}`,
-        rows: backtestFrequentRankNumbers(backtest.rows, id).rows,
-      })),
-    ];
-    for (const { name, rows } of methods) {
-      appendBacktestAlert(alerts, 'omissions', `${label} · ${name}`, rows, backtest.rows[0]);
-    }
-  }
-  return alerts;
+function ForecastNumbers({ forecast }: { forecast: BacktestAlert['forecast'] }) {
+  if (!forecast) return <span className={styles.forecast}>本期暂无预测号码</span>;
+  return (
+    <span className={styles.forecast}>
+      <span>{forecast.date} · 预测号码</span>
+      {forecast.numbers.length > 0
+        ? <b>{forecast.numbers.map(number => String(number).padStart(2, '0')).join(' · ')}</b>
+        : <b>{forecast.ready ? '无交集' : '数据积累中'}</b>}
+      {!forecast.bought && <span>本期不下注</span>}
+    </span>
+  );
 }
 
 export default function BacktestAlerts({
@@ -44,7 +36,7 @@ export default function BacktestAlerts({
   const [history, setHistory] = useState<HistoryAlerts | null>(null);
   const [failed, setFailed] = useState(false);
   const lastRefresh = useRef(0);
-  const omissions = useMemo(() => omissionAlerts(modes), [modes]);
+  const omissions = useMemo(() => buildOmissionAlerts(modes), [modes]);
 
   useEffect(() => {
     if (!active) return;
@@ -100,9 +92,10 @@ export default function BacktestAlerts({
               <li key={alert.page + alert.method}>
                 <button type="button" onClick={() => onOpen(alert.page)}>
                   <span><strong>{BACKTEST_ALERT_PAGES[alert.page]}</strong> · {alert.method}
-                    <small>{alert.latest.issue}期 · {alert.latest.time.slice(0, 10)} · 开奖特码 <b>{String(alert.latest.specialNumber).padStart(2, '0')}</b></small>
+                    <small>数据截至 {alert.latest.issue}期 · {alert.latest.time.slice(0, 10)}</small>
                   </span>
                   <strong className={styles.count}>连续 {alert.misses} 期未中</strong>
+                  <ForecastNumbers forecast={alert.forecast}/>
                   <span className={styles.metrics}>
                     <span>历史最长未中 <b>{alert.maxMisses}期</b></span>
                     <span>未中期数众数 <b>{formatGapModes(alert.missModes)}</b></span>

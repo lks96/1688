@@ -32,7 +32,7 @@ function summarizeRanks(values:number[]){
  const coverage=[5,10,15,20,30,40,49].map(top=>({top,count:ranks.slice(0,top).reduce((s,r)=>s+r.count,0),rate:ranked.length?ranks.slice(0,top).reduce((s,r)=>s+r.count,0)/ranked.length:0,baseline:top/49}));
  return {rankedDraws:ranked.length,ranks,ranges,coverage,bestRanges:ranked.length?ranges.filter(r=>r.count===Math.max(...ranges.map(v=>v.count))):[],bestRanks:ranked.length?ranks.filter(r=>r.count===Math.max(...ranks.map(v=>v.count))):[]};
 }
-function topFrequencyRankNumbers(ranks:{rank:number;count:number}[]){return [...ranks].sort((a,b)=>b.count-a.count||a.rank-b.rank).slice(0,10).map(r=>r.rank);}
+export function topFrequencyRankNumbers(ranks:{rank:number;count:number}[]){return [...ranks].sort((a,b)=>b.count-a.count||a.rank-b.rank).slice(0,10).map(r=>r.rank);}
 function summarizeRankPresence(periodRanks:number[][],selectedRanks:number[]){
  const selected=new Set(selectedRanks);let currentAbsent=0,currentPresent=0,maxAbsent=0,maxPresent=0,appearancePeriods=0,lastAppearance=-1;const absentGaps:number[]=[];
  for(let i=0;i<periodRanks.length;i++){
