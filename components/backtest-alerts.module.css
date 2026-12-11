@@ -1,0 +1,62 @@
+.panel {
+  margin-bottom: 20px;
+  padding: 16px 18px;
+  background: #fbf6eb;
+  border: 1px solid #eee0bf;
+  border-radius: 12px;
+  color: #634b27;
+}
+
+.panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+}
+
+.panel p {
+  margin-top: 8px;
+  font-size: .875rem;
+  line-height: 1.6;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  width: 100%;
+  min-height: 48px;
+  padding: 9px 12px;
+  border: 1px solid #ebdfc3;
+  border-radius: 8px;
+  background: #fffdfa;
+  font-size: .875rem;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.list button:hover {
+  background: #f8edda;
+}
+
+.list small {
+  display: block;
+  margin-top: 4px;
+  color: #796747;
+  font-size: .8125rem;
+}
+
+.count {
+  color: #934e26;
+}

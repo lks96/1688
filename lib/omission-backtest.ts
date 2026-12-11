@@ -46,6 +46,11 @@ export function backtestOmissionTop10(rows:Draw[],offsetForDate:(date:string)=>n
 export type OmissionBacktest=ReturnType<typeof backtestOmissionTop10>;
 
 export type FrequentRankBetPlan='alternate-fixed'|'miss-streak-step'|'every-period-fixed';
+export const FREQUENT_RANK_PLANS = [
+  ['alternate-fixed', '连买两期停一期'],
+  ['miss-streak-step', '未中阶梯跟买'],
+  ['every-period-fixed', '每期固定10'],
+] as const satisfies readonly (readonly [FrequentRankBetPlan, string])[];
 export const FREQUENT_RANK_WARMUP_PERIODS=100;
 export const RANK_STEP_MODES=[{count:4,missThreshold:6,label:'前4码'},{count:6,missThreshold:4,label:'前6码'},{count:10,missThreshold:3,label:'前10码'}] as const;
 export type RankStepCount=typeof RANK_STEP_MODES[number]['count'];
