@@ -28,6 +28,8 @@ export type BacktestAlert = {
   method: string;
   misses: number;
   maxMisses: number;
+  previousMaxMisses: number | null;
+  recordStatus: 'tied' | 'exceeded' | null;
   missModes: number[];
   latest: LatestDraw;
   forecast: AlertForecast | null;
@@ -51,12 +53,24 @@ export function appendBacktestAlert(
   if (!latest) return;
   // The ledgers are newest first. Ignore rounds where the strategy did not buy.
   const purchasedHits = rows.filter(row => row.stakeCents > 0).map(row => row.hit);
-  const { currentAbsent, maxAbsent, gapModes } = summarizePresence(purchasedHits.reverse());
-  if (currentAbsent < BACKTEST_ALERT_THRESHOLD) return;
+  const lastHit = purchasedHits.indexOf(true);
+  const misses = lastHit < 0 ? purchasedHits.length : lastHit;
+  if (misses < BACKTEST_ALERT_THRESHOLD) return;
+
+  // Keep the active streak out of the record it is compared against.
+  const previous = lastHit < 0 ? null
+    : summarizePresence(purchasedHits.slice(lastHit).reverse(), { includeZeroInMode: false });
+  const previousMaxMisses = previous?.maxAbsent ?? null;
+  let recordStatus: BacktestAlert['recordStatus'] = null;
+  if (previousMaxMisses !== null && misses >= previousMaxMisses) {
+    recordStatus = misses === previousMaxMisses ? 'tied' : 'exceeded';
+  }
 
   const { issue, time, specialNumber } = latest;
   alerts.push({
-    page, method, misses: currentAbsent, maxMisses: maxAbsent, missModes: gapModes,
+    page, method, misses, previousMaxMisses, recordStatus,
+    maxMisses: Math.max(misses, previousMaxMisses ?? 0),
+    missModes: previous?.gapModes ?? [],
     latest: { issue, time, specialNumber }, forecast,
   });
 }

@@ -12,7 +12,7 @@ const skipped = { stakeCents: 0, hit: false };
 const skippedCandidateHit = { stakeCents: 0, hit: false, signalHit: true };
 const streak = [
   skipped, ...Array(4).fill(miss), skippedCandidateHit, ...Array(4).fill(miss), hit,
-  miss, miss, hit, miss, miss, miss, hit, miss, miss, hit, miss, miss, miss, hit,
+  hit, hit, hit, miss, miss, hit, miss, miss, miss, hit, miss, miss, hit, miss, miss, miss, hit,
   ...Array(10).fill(miss),
 ];
 const latestDraw = { issue: '2026320', time: '2026-11-16 21:35:00', specialNumber: 4 };
@@ -24,8 +24,22 @@ appendBacktestAlert(manualAlerts, 'omissions', '测试', Array(7).fill(miss), la
 assert.deepEqual(manualAlerts, []);
 appendBacktestAlert(manualAlerts, 'omissions', '测试', streak, latestDraw, forecast);
 assert.deepEqual(manualAlerts, [{
-  page: 'omissions', method: '测试', misses: 8, maxMisses: 10, missModes: [2, 3], latest: latestDraw, forecast,
+  page: 'omissions', method: '测试', misses: 8, maxMisses: 10, previousMaxMisses: 10, recordStatus: null, missModes: [2, 3], latest: latestDraw, forecast,
 }]);
+
+for (const [length, status] of [[9, null], [10, 'tied'], [11, 'exceeded']]) {
+  const result = [];
+  appendBacktestAlert(result, 'omissions', '测试', [...Array(length).fill(miss), ...streak.slice(10)], latestDraw, forecast);
+  assert.equal(result[0].previousMaxMisses, 10);
+  assert.equal(result[0].recordStatus, status);
+  assert.equal(result[0].maxMisses, Math.max(length, 10));
+  assert.deepEqual(result[0].missModes, [2, 3]);
+}
+const noPriorHit = [];
+appendBacktestAlert(noPriorHit, 'omissions', '测试', Array(8).fill(miss), latestDraw, forecast);
+assert.equal(noPriorHit[0].previousMaxMisses, null);
+assert.equal(noPriorHit[0].recordStatus, null);
+assert.deepEqual(noPriorHit[0].missModes, []);
 
 const seed = JSON.parse(fs.readFileSync(new URL('../lib/long-history-seed.json', import.meta.url), 'utf8'));
 const cutoff = '2026-11-16 23:59:59';
@@ -42,7 +56,7 @@ const withStreaks = {
 const alerts = buildHistoryAlerts(long, annual, withStreaks);
 assert.deepEqual(alerts.filter(alert => alert.page === 'intersection-history'), [{
   page: 'intersection-history', method: '特码评分 · 前10码交集跟买',
-  misses: 8, maxMisses: 10, missModes: [2, 3],
+  misses: 8, maxMisses: 10, previousMaxMisses: 10, recordStatus: null, missModes: [2, 3],
   latest: Object.fromEntries(['issue', 'time', 'specialNumber'].map(key => [key, long.scopes.special.at(-1)[key]])),
   forecast: {
     date: intersection.scopes.special.forecast.forecastFor,
@@ -110,4 +124,4 @@ for (const [label, { strategy, backtest }, performance] of [
     assert.equal(alert.forecast.date, strategy.forecastFor);
   }
 }
-console.log('PASS: thresholds, mode/longest statistics, and matching current forecasts for all monitored strategies');
+console.log('PASS: thresholds, positive gap modes, prior record ties and breaks, and matching forecasts');

@@ -83,3 +83,39 @@
   color: var(--green);
   font-variant-numeric: tabular-nums;
 }
+
+.streak {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.list .record {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #fff;
+}
+
+.list .record:hover {
+  border-color: #991b1b;
+  background: #991b1b;
+}
+
+.record .count,
+.list .record small,
+.record .metrics,
+.record .forecast b {
+  color: #fff;
+}
+
+.record .metrics {
+  border-top-color: #ffffff60;
+}
+
+.recordLabel {
+  padding: 2px 6px;
+  border: 1px solid #ffffff90;
+  border-radius: 4px;
+  font-size: .8125rem;
+}

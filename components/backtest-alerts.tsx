@@ -86,18 +86,23 @@ export default function BacktestAlerts({
       <h2 id="backtest-alerts-title"><Info size={18} aria-hidden="true" /> 回测连败提示</h2>
       {alerts.length > 0 && (
         <>
-          <p>当前连续 {BACKTEST_ALERT_THRESHOLD} 期及以上未中奖，仅统计有下注的回测期。众数取两次命中之间已结束的未中段，并列值一并显示，无重复值显示「—」。</p>
+          <p>当前连续 {BACKTEST_ALERT_THRESHOLD} 期及以上未中奖，仅统计有下注的回测期。众数只统计两次命中之间已结束且至少未中 1 期的间隔。</p>
           <ul className={styles.list}>
             {alerts.map(alert => (
               <li key={alert.page + alert.method}>
-                <button type="button" onClick={() => onOpen(alert.page)}>
+                <button type="button" className={alert.recordStatus ? styles.record : undefined} onClick={() => onOpen(alert.page)}>
                   <span><strong>{BACKTEST_ALERT_PAGES[alert.page]}</strong> · {alert.method}
                     <small>数据截至 {alert.latest.issue}期 · {alert.latest.time.slice(0, 10)}</small>
                   </span>
-                  <strong className={styles.count}>连续 {alert.misses} 期未中</strong>
+                  <span className={styles.streak}>
+                    <strong className={styles.count}>连续 {alert.misses} 期未中</strong>
+                    {alert.recordStatus && <b className={styles.recordLabel}>
+                      {alert.recordStatus === 'tied' ? '追平纪录' : '超过纪录'}
+                    </b>}
+                  </span>
                   <ForecastNumbers forecast={alert.forecast}/>
                   <span className={styles.metrics}>
-                    <span>历史最长未中 <b>{alert.maxMisses}期</b></span>
+                    <span>此前最长未中 <b>{alert.previousMaxMisses == null ? '—' : `${alert.previousMaxMisses}期`}</b></span>
                     <span>未中期数众数 <b>{formatGapModes(alert.missModes)}</b></span>
                   </span>
                 </button>
