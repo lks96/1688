@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import { BACKTEST_ALERT_THRESHOLD, buildHistoryAlerts, buildOmissionAlerts, appendBacktestAlert } from '../lib/backtest-alerts.ts';
 import { replayLongHistory } from '../lib/long-history.ts';
 import { replayAnnualHistory } from '../lib/annual-history.ts';
-import { buildIntersectionHistory } from '../lib/intersection-history.ts';
 import { analyze } from '../lib/model.ts';
 
 const miss = { stakeCents: 1000, hit: false };
@@ -45,41 +44,12 @@ const seed = JSON.parse(fs.readFileSync(new URL('../lib/long-history-seed.json',
 const cutoff = '2026-11-16 23:59:59';
 const long = replayLongHistory(seed, cutoff);
 const annual = replayAnnualHistory(seed, cutoff);
-const intersection = buildIntersectionHistory(long, annual);
-const withStreaks = {
-  ...intersection,
-  scopes: {
-    special: { ...intersection.scopes.special, rows: streak },
-    all: { ...intersection.scopes.all, rows: [...Array(7).fill(miss), hit] },
-  },
-};
-const alerts = buildHistoryAlerts(long, annual, withStreaks);
-assert.deepEqual(alerts.filter(alert => alert.page === 'intersection-history'), [{
-  page: 'intersection-history', method: '特码评分 · 前10码交集跟买',
-  misses: 8, maxMisses: 10, previousMaxMisses: 10, recordStatus: null, missModes: [2, 3],
-  latest: Object.fromEntries(['issue', 'time', 'specialNumber'].map(key => [key, long.scopes.special.at(-1)[key]])),
-  forecast: {
-    date: intersection.scopes.special.forecast.forecastFor,
-    numbers: intersection.scopes.special.forecast.candidates.map(candidate => candidate.number),
-    ready: intersection.scopes.special.forecast.ready,
-    bought: intersection.scopes.special.forecast.bought,
-  },
-}]);
+const alerts = buildHistoryAlerts(long, annual);
 assert.ok(alerts.every(alert => alert.misses >= BACKTEST_ALERT_THRESHOLD));
+assert.ok(alerts.every(alert => ['long-history', 'annual-history'].includes(alert.page)));
 assert.ok(alerts.filter(alert => alert.page === 'annual-history').every(alert => alert.method.startsWith('2026年')));
-assert.ok(buildHistoryAlerts(long, { ...annual, activeYear: '2027' }, intersection)
+assert.ok(buildHistoryAlerts(long, { ...annual, activeYear: '2027' })
   .every(alert => alert.page !== 'annual-history'));
-const noIntersection = buildHistoryAlerts(long, annual, {
-  ...withStreaks,
-  scopes: {
-    ...withStreaks.scopes,
-    special: {
-      ...withStreaks.scopes.special,
-      forecast: { ...withStreaks.scopes.special.forecast, ready: true, bought: false, candidates: [] },
-    },
-  },
-}).find(alert => alert.page === 'intersection-history');
-assert.deepEqual(noIntersection.forecast, { date: '2026-11-17', numbers: [], ready: true, bought: false });
 
 // Exclude the dynamic 10 picks from the fixture's outcome to ensure each strategy alerts.
 const alwaysMiss = rows => rows.map(row => {
@@ -90,8 +60,8 @@ const active = annual.years.find(year => year.year === annual.activeYear);
 const predicted = buildHistoryAlerts(
   { ...long, scopes: { special: alwaysMiss(long.scopes.special), all: alwaysMiss(long.scopes.all) } },
   { ...annual, years: [{ ...active, scopes: { special: alwaysMiss(active.scopes.special), all: alwaysMiss(active.scopes.all) } }] },
-  intersection,
 );
+assert.equal(predicted.length, 12);
 for (const [page, forecasts] of [['long-history', long.forecasts], ['annual-history', active.forecasts]]) {
   assert.equal(predicted.filter(alert => alert.page === page).length, 6);
   for (const [scope, label] of [['special', '特码评分'], ['all', '平特码评分']]) {

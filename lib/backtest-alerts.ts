@@ -1,5 +1,4 @@
 import { ANNUAL_BET_WARMUP, type AnnualHistoryResult } from './annual-history.ts';
-import type { IntersectionHistoryResult } from './intersection-history.ts';
 import type { LongHistoryResult } from './long-history.ts';
 import type { Analysis } from './model.ts';
 import { backtestFrequentRankNumbers, backtestOmissionRankStep, OMISSION_RANK_METHOD, RANK_STEP_MODES } from './omission-backtest.ts';
@@ -11,7 +10,6 @@ export const BACKTEST_ALERT_PAGES = {
   omissions: '遗漏统计',
   'long-history': '长期回测',
   'annual-history': '逐年独立',
-  'intersection-history': '交集回测',
 } as const;
 
 type AlertPage = keyof typeof BACKTEST_ALERT_PAGES;
@@ -107,7 +105,6 @@ function selectRankForecast(
 export function buildHistoryAlerts(
   long: LongHistoryResult,
   annual: AnnualHistoryResult,
-  intersection: IntersectionHistoryResult,
 ): BacktestAlert[] {
   const activeYear = annual.years.find(year => year.year === annual.activeYear);
   const latest = long.scopes.special.at(-1);
@@ -126,14 +123,6 @@ export function buildHistoryAlerts(
           selectRankForecast(activeYear.forecasts?.[scope], mode.count, yearly.next));
       }
     }
-    const intersectionLedger = intersection.scopes[scope];
-    const { forecast } = intersectionLedger;
-    appendBacktestAlert(alerts, 'intersection-history', `${label} · 前10码交集跟买`, intersectionLedger.rows, latest, {
-      date: forecast.forecastFor,
-      numbers: forecast.candidates.map(candidate => candidate.number),
-      ready: forecast.ready,
-      bought: forecast.bought,
-    });
   }
   return alerts;
 }

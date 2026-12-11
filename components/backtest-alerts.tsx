@@ -19,7 +19,7 @@ function ForecastNumbers({ forecast }: { forecast: BacktestAlert['forecast'] }) 
       <span>{forecast.date} · 预测号码</span>
       {forecast.numbers.length > 0
         ? <b>{forecast.numbers.map(number => String(number).padStart(2, '0')).join(' · ')}</b>
-        : <b>{forecast.ready ? '无交集' : '数据积累中'}</b>}
+        : <b>{forecast.ready ? '暂无预测号码' : '数据积累中'}</b>}
       {!forecast.bought && <span>本期不下注</span>}
     </span>
   );

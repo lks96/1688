@@ -1,7 +1,6 @@
 import {env} from 'cloudflare:workers';
 import { buildHistoryAlerts, type BacktestAlert } from './backtest-alerts';
 import { replayAnnualHistory } from './annual-history';
-import { buildIntersectionHistory } from './intersection-history';
 import seed from './long-history-seed.json';
 import {chinaNow,type RawDraw} from './model';
 import {replayLongHistory,type YearHistory,type LongHistoryResult} from './long-history';
@@ -39,19 +38,13 @@ export async function getAnnualHistory(force=false){
  return {...replayAnnualHistory(sourceYears.get(state)!,state.cutoff),fetchedAt:state.fetchedAt,warning:state.warning};
 }
 
-export async function getIntersectionHistory(force=false){
- const state=await getLongHistory(force);
- return {...buildIntersectionHistory(state,replayAnnualHistory(sourceYears.get(state)!,state.cutoff)),fetchedAt:state.fetchedAt,warning:state.warning};
-}
-
 let alertCache: { source: LongHistoryState; alerts: BacktestAlert[] } | null = null;
 
 export async function getBacktestAlerts(force = false) {
  const long = await getLongHistory(force, false);
  if (alertCache?.source !== long) {
   const annual = replayAnnualHistory(sourceYears.get(long)!, long.cutoff);
-  const intersection = buildIntersectionHistory(long, annual);
-  alertCache = { source: long, alerts: buildHistoryAlerts(long, annual, intersection) };
+  alertCache = { source: long, alerts: buildHistoryAlerts(long, annual) };
  }
  return { alerts: alertCache.alerts, warning: long.warning };
 }
