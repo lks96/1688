@@ -60,3 +60,13 @@
 .count {
   color: #934e26;
 }
+
+.metrics {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding-top: 7px;
+  border-top: 1px solid #ebdfc3;
+  color: #796747;
+}

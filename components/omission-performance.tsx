@@ -1,4 +1,5 @@
 'use client';
+import {formatGapModes} from '@/lib/gap-modes';
 import {ResponsiveContainer,LineChart,Line,XAxis,YAxis,CartesianGrid,Tooltip,ReferenceLine} from 'recharts';
 import type {OmissionScope} from '@/lib/omissions';
 import type {OmissionPerformance,SevenNumberPerformance} from '@/lib/omission-performance';
@@ -15,9 +16,9 @@ export default function OmissionPerformancePanel({statistics:s,target='special',
  return <div className="omission-performance">
   <div className="chart-section-title"><h3>前十号码 · {label}命中统计</h3><span>历史{s.draws}期</span></div>
   <div className="omission-hit-rate"><div><span>{all?'至少中1码的历史频率':'历史命中率'}</span><strong>{pct(s.hitRate)}</strong><small>{s.hits}中 / {s.draws}期</small></div><div><span>均匀随机基准</span><strong>{pct(seven?.hitBaseline??10/49)}</strong><small>{all?'前十至少命中全部7码中的1个':'每期10个不同号码'}</small></div></div>
-  <div className="stats-mini-grid"><div><span>最长连续未中</span><strong>{s.maxMisses}<small>期</small></strong></div><div><span>最长连续命中</span><strong>{s.maxHits}<small>期</small></strong></div><div><span>命中间隔中位数</span><strong>{unit(s.medianHitInterval)}<small>期</small></strong></div><div><span>间隔内未中期数中位数</span><strong>{unit(s.medianMissesBetweenHits)}<small>期</small></strong></div></div>
+  <div className="stats-mini-grid"><div><span>最长连续未中</span><strong>{s.maxMisses}<small>期</small></strong></div><div><span>最长连续命中</span><strong>{s.maxHits}<small>期</small></strong></div><div><span>命中间隔众数</span><strong>{formatGapModes(s.hitIntervalModes)}</strong></div><div><span>间隔内未中期数众数</span><strong>{formatGapModes(s.missesBetweenHitsModes)}</strong></div></div>
   {seven&&<div className="rank-current"><span>平均每期命中 <strong>{seven.meanHits.toFixed(2)}个</strong></span><span>累计命中 <strong>{seven.totalHits}个开奖号</strong></span></div>}
-  <p className="stats-small-note">{all?'每期至少中1个开奖号记为命中。':''}中位数取{s.completedIntervals}个完整命中间隔；连续两期命中的间隔为1期，中间未中0期。历史命中率是回测频率。</p>
+  <p className="stats-small-note">{all?'每期至少中1个开奖号记为命中。':''}众数取{s.completedIntervals}个完整命中间隔；连续两期命中的间隔为1期，中间未中0期。历史命中率是回测频率。</p>
   {seven&&<div className="seven-hit-distribution" aria-label="每期命中个数分布">{seven.hitDistribution.map(r=><div key={r.hits}><span>中{r.hits}个</span><strong>{r.count}期</strong></div>)}</div>}
   <div className="rank-current"><span>当前连续未中 <strong>{s.currentMisses}期</strong></span><span>上次命中 <strong>{s.lastHit?s.lastHit.issue+'期':'尚无'}</strong></span></div>
   <div className="chart-section-title"><h3>{label}在评分排序中的历史频率</h3><span>第1—49名</span></div>
@@ -28,8 +29,8 @@ export default function OmissionPerformancePanel({statistics:s,target='special',
   <div className="rank-range-table rank-frequency-top-table"><table><thead><tr><th>频率顺序</th><th>本期号码</th><th>评分名次</th><th>出现次数</th><th>历史频率</th></tr></thead><tbody>{topFrequencyRanks.map((r,i)=><tr key={r.rank}><td>第{i+1}位</td><td>{currentNumbers.has(r.rank)?String(currentNumbers.get(r.rank)).padStart(2,'0'):'—'}</td><td>第{r.rank}名</td><td>{r.count}次</td><td>{pct(r.rate)}</td></tr>)}</tbody></table></div>
   <p className="stats-small-note">逐期检查开奖结果是否落在这10个评分名次中；平特码按当期7个号码里至少1个落入计为出现。</p>
   <div className="rank-current"><span>当前连续未出现 <strong>{s.topFrequencyRankStreaks.currentAbsentPeriods}期</strong></span><span>历史最长未出现 <strong>{s.topFrequencyRankStreaks.maxAbsentPeriods}期</strong></span><span>最多连续出现 <strong>{s.topFrequencyRankStreaks.maxConsecutiveAppearancePeriods}期</strong></span></div>
-  <div className="rank-current"><span>平均不出多少期后出现 <strong>{unit(s.topFrequencyRankStreaks.averageAbsentBetweenAppearances)}{s.topFrequencyRankStreaks.averageAbsentBetweenAppearances===null?'':'期'}</strong></span><span>历史中位不出期数 <strong>{unit(s.topFrequencyRankStreaks.medianAbsentBetweenAppearances)}{s.topFrequencyRankStreaks.medianAbsentBetweenAppearances===null?'':'期'}</strong></span></div>
-  <p className="stats-small-note">平均值和中位数按两次出现之间完全未出现的期数计算，只统计已经结束的间隔；连续期出现记为0期未出现。</p>
+  <div className="rank-current"><span>平均不出多少期后出现 <strong>{unit(s.topFrequencyRankStreaks.averageAbsentBetweenAppearances)}{s.topFrequencyRankStreaks.averageAbsentBetweenAppearances===null?'':'期'}</strong></span><span>历史未出期数众数 <strong>{formatGapModes(s.topFrequencyRankStreaks.absentBetweenAppearancesModes)}</strong></span></div>
+  <p className="stats-small-note">平均值和众数按两次出现之间完全未出现的期数计算，只统计已经结束的间隔；连续期出现记为0期未出现。</p>
   {backtestRows&&<RankFrequencyBacktest rows={backtestRows}/>}
   <div className="omission-hit-legend"><span className="special-key">历史频率</span><span className="baseline-key">单名次均匀基准 {pct(1/49)}</span></div>
   <div className="rank-current"><span>前5名覆盖率 <strong>{pct(top5.rate)}</strong></span><span>前20名覆盖率 <strong>{pct(top20.rate)}</strong></span></div>

@@ -7,11 +7,11 @@ const pools=numbers=>({longNumbers:[...numbers,...Array.from({length:10-numbers.
 const make=(i,numbers,specialNumber=49)=>({issue:String(i),time:String(i).padStart(3,'0'),trainingThroughTime:'000',trainingThroughIssue:'0',...pools(numbers),candidates:numbers.map(n=>({number:n,longRank:n,annualRank:n+1})),specialNumber,regularNumbers:[]});
 const manual=settleIntersectionHistory([make(1,[1,2]),make(2,[]),make(3,[1,2,3],2),make(4,[4]),make(5,[]),make(6,[5,6])]);
 assert.deepEqual([...manual.rows].reverse().map(r=>[r.stakePerNumberCents,r.stakeCents,r.returnCents,r.nextUnitCents]),[[1000,2000,0,2000],[0,0,0,2000],[2000,6000,94000,1000],[1000,1000,0,2000],[0,0,0,2000],[2000,4000,0,3000]]);
-assert.deepEqual(summarizeIntersectionPresence(manual.rows,'special'),{periods:6,currentAbsent:3,maxAbsent:3,maxPresent:1,averageGap:null,medianGap:null,completedIntervals:0});
+assert.deepEqual(summarizeIntersectionPresence(manual.rows,'special'),{periods:6,currentAbsent:3,maxAbsent:3,maxPresent:1,averageGap:null,gapModes:[],completedIntervals:0});
 const sample=[make(1,[1],1),make(2,[]),{...make(3,[2]),regularNumbers:[2,20,21,22,23,24]},make(4,[1],1),make(5,[1],1),make(6,[])];
-assert.deepEqual(summarizeIntersectionPresence(sample,'special'),{periods:6,currentAbsent:1,maxAbsent:2,maxPresent:2,averageGap:1,medianGap:1,completedIntervals:2});
-assert.deepEqual(summarizeIntersectionPresence(sample,'all'),{periods:6,currentAbsent:1,maxAbsent:1,maxPresent:3,averageGap:1/3,medianGap:0,completedIntervals:3});
-assert.equal(summarizeIntersectionPresence([],'special').medianGap,null);
+assert.deepEqual(summarizeIntersectionPresence(sample,'special'),{periods:6,currentAbsent:1,maxAbsent:2,maxPresent:2,averageGap:1,gapModes:[],completedIntervals:2});
+assert.deepEqual(summarizeIntersectionPresence(sample,'all'),{periods:6,currentAbsent:1,maxAbsent:1,maxPresent:3,averageGap:1/3,gapModes:[0],completedIntervals:3});
+assert.deepEqual(summarizeIntersectionPresence([],'special').gapModes,[]);
 assert.equal(manual.summary.profitCents,81000);assert.equal(manual.summary.maxStakeCents,6000);assert.equal(manual.summary.emptyDraws,2);assert.equal(manual.nextUnitCents,3000);
 assert.throws(()=>settleIntersectionHistory([{...make(1,[1,2]),candidates:[{number:1,longRank:1,annualRank:1}]}]),/交集号码/);
 const base={ranking:Array.from({length:49},(_,i)=>i+1),frequencyRanks:[1,2,3,4,5,6,7,8,9,10]};

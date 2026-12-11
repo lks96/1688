@@ -1,5 +1,5 @@
+import {findGapModes} from './gap-modes.ts';
 export type OmissionOutcome={issue:string;time:string;hit:boolean;specialRank:number|null};
-export function median(values:number[]):number|null{if(!values.length)return null;const sorted=[...values].sort((a,b)=>a-b),mid=Math.floor(sorted.length/2);return sorted.length%2?sorted[mid]:(sorted[mid-1]+sorted[mid])/2;}
 export function summarizeOmissionPerformance(input:OmissionOutcome[]){
  const rows=[...input].sort((a,b)=>a.time.localeCompare(b.time));
  if(new Set(rows.map(r=>r.issue)).size!==rows.length)throw new Error('命中统计包含重复期号');
@@ -15,7 +15,7 @@ export function summarizeOmissionPerformance(input:OmissionOutcome[]){
  const topFrequencyRankStreaks=summarizeRankPresence(rows.map(r=>r.specialRank===null?[]:[r.specialRank]),topRanks);
  const hits=hitIndexes.length;
  return {draws:rows.length,hits,hitRate:rows.length?hits/rows.length:0,maxMisses:maxLosses,maxHits:maxWins,currentMisses:losses,currentHits:wins,
-   medianHitInterval:median(intervals),medianMissesBetweenHits:median(intervals.map(v=>v-1)),completedIntervals:intervals.length,
+   hitIntervalModes:findGapModes(intervals),missesBetweenHitsModes:findGapModes(intervals.map(v=>v-1)),completedIntervals:intervals.length,
    lastHit:lastHit>=0?{issue:rows[lastHit].issue,time:rows[lastHit].time}:null,
    ...rankStatistics,topFrequencyRankStreaks};
 }
@@ -41,7 +41,7 @@ function summarizeRankPresence(periodRanks:number[][],selectedRanks:number[]){
   else{currentAbsent++;currentPresent=0;maxAbsent=Math.max(maxAbsent,currentAbsent);}
  }
  return {periods:periodRanks.length,appearancePeriods,currentAbsentPeriods:currentAbsent,maxAbsentPeriods:maxAbsent,maxConsecutiveAppearancePeriods:maxPresent,
-  averageAbsentBetweenAppearances:absentGaps.length?absentGaps.reduce((sum,gap)=>sum+gap,0)/absentGaps.length:null,medianAbsentBetweenAppearances:median(absentGaps),completedAppearanceIntervals:absentGaps.length};
+  averageAbsentBetweenAppearances:absentGaps.length?absentGaps.reduce((sum,gap)=>sum+gap,0)/absentGaps.length:null,absentBetweenAppearancesModes:findGapModes(absentGaps),completedAppearanceIntervals:absentGaps.length};
 }
 export function summarizeSevenNumberPerformance(rows:{issue:string;time:string;allHitCount:number;allNumberRanks:number[]}[]){
  const summary=summarizeOmissionPerformance(rows.map(r=>({...r,hit:r.allHitCount>0,specialRank:null})));

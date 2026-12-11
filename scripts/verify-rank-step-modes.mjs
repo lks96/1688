@@ -24,8 +24,8 @@ for(const {count,missThreshold:t} of RANK_STEP_MODES){
  assert.equal(all.presence.averageGap,0);assert.equal(all.presence.currentAbsent,0);
  assert.equal(special.summary.profitCents,all.summary.profitCents);
 }
-assert.deepEqual(summarizePresence([true,false,false,true,true,false]),{periods:6,currentAbsent:1,maxAbsent:2,maxPresent:2,averageGap:1,medianGap:1,completedIntervals:2});
-assert.equal(summarizePresence([false,false]).medianGap,null);
+assert.deepEqual(summarizePresence([true,false,false,true,true,false]),{periods:6,currentAbsent:1,maxAbsent:2,maxPresent:2,averageGap:1,gapModes:[],completedIntervals:2});
+assert.deepEqual(summarizePresence([false,false]).gapModes,[]);
 const seed=JSON.parse(fs.readFileSync('lib/long-history-seed.json','utf8')),cutoff='2026-11-17 00:00:00';
 const long=replayLongHistory(seed,cutoff),annual=replayAnnualHistory(seed,cutoff);
 // Compare against the pre-change implementation: original ten-number policies must keep their settlements.

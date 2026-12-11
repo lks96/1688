@@ -1,4 +1,5 @@
 'use client';
+import {formatGapModes} from '@/lib/gap-modes';
 import {useMemo,useState} from 'react';
 import {RANK_STEP_MODES,type RankStepCount,type OmissionBet} from '@/lib/omission-backtest';
 import {rankStepLedger} from '@/lib/rank-step';
@@ -30,9 +31,9 @@ export function RankStepDetails({rows,scope,count,yearly=false}:{rows:OmissionBe
   <div className="ledger-summary"><div><span>累计盈亏</span><strong className={tone(s.profitCents)}>{signed(s.profitCents)}<small>元</small></strong></div><dl><div><dt>累计投入</dt><dd>{money(s.stakeCents)}元</dd></div><div><dt>累计返还</dt><dd>{money(s.returnCents)}元</dd></div><div><dt>特码命中期数</dt><dd>{s.hits}/{s.betDraws}个购买期</dd></div><div><dt>下注号码次数</dt><dd>{s.betCount}次</dd></div><div><dt>盈亏率</dt><dd className={tone(s.profitCents)}>{(s.roi*100).toFixed(2)}%</dd></div></dl></div>
   <div className="rank-current"><span>最高单期总下注 <strong>{money(s.maxStakeCents)}元</strong></span><span>对应期号 <strong>{s.maxStakeIssue?`${s.maxStakeIssue}期 · ${s.maxStakeTime?.slice(0,10)}`:'尚未下注'}</strong></span></div>
   <div className="chart-section-title"><h3>动态前{count}名次 · 出现统计</h3><span>{p.periods}期</span></div>
-  <p className="stats-small-note">逐期检查开奖是否落在当时动态选出的{count}个评分名次中；{scope==='all'?'平特码按当期7码至少1个落入计为出现':'特码按最后一个号码落入计为出现'}。范围与本账本收益期相同，等待期也计入；平均值与中位数只取两次出现之间已结束的空缺间隔，连续出现记0期。跟买的未中计数、加注和重置始终核对特码。</p>
+  <p className="stats-small-note">逐期检查开奖是否落在当时动态选出的{count}个评分名次中；{scope==='all'?'平特码按当期7码至少1个落入计为出现':'特码按最后一个号码落入计为出现'}。范围与本账本收益期相同，等待期也计入；平均值与众数只取两次出现之间已结束的空缺间隔，连续出现记0期。跟买的未中计数、加注和重置始终核对特码。</p>
   <div className="rank-current"><span>当前连续未出现 <strong>{p.currentAbsent}期</strong></span><span>历史最长未出现 <strong>{p.maxAbsent}期</strong></span><span>最多连续出现 <strong>{p.maxPresent}期</strong></span></div>
-  <div className="rank-current"><span>平均不出多少期后出现 <strong>{gap(p.averageGap)}{p.averageGap===null?'':'期'}</strong></span><span>历史中位不出期数 <strong>{gap(p.medianGap)}{p.medianGap===null?'':'期'}</strong></span><span>完整间隔 <strong>{p.completedIntervals}个</strong></span></div>
+  <div className="rank-current"><span>平均不出多少期后出现 <strong>{gap(p.averageGap)}{p.averageGap===null?'':'期'}</strong></span><span>历史未出期数众数 <strong>{formatGapModes(p.gapModes)}</strong></span><span>完整间隔 <strong>{p.completedIntervals}个</strong></span></div>
   <ProfitTrend rows={ledger.rows} title={`前${count}码阶梯跟买累计盈亏曲线`}/>
   <details className="omission-ledger-details"><summary>查看逐期盈利明细<small>共{s.draws}期 · 最新在前</small></summary><div className="omission-ledger-rows">{ledger.rows.slice(0,limit).map(row=><article key={row.issue}>
    <header><div><strong>{row.issue}期</strong><time>{row.time.slice(0,10)}</time></div><span className={row.hit?'omission-ledger-hit':'omission-ledger-miss'}>{row.bought?(row.hit?'本期命中':'本期未中'):row.signalHit?'未买 · 候选特码命中':'等待 · 未购买'}</span></header>
