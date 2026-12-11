@@ -109,19 +109,16 @@ const omissionAlerts = buildOmissionAlerts({
   special: { ...special, backtest: { ...special.backtest, rows: alwaysMiss(special.backtest.rows) } },
   all: { ...all, backtest: { ...all.backtest, rows: alwaysMiss(all.backtest.rows) } },
 });
-assert.equal(omissionAlerts.length, 8);
+assert.equal(omissionAlerts.length, 2);
 for (const [label, { strategy, backtest }, performance] of [
   ['特码评分', special, special.backtest.performance],
   ['平特码评分', all, all.backtest.allPerformance],
 ]) {
-  const fixed = omissionAlerts.find(alert => alert.method.startsWith(label + ' · 评分前'));
-  assert.deepEqual(fixed.forecast.numbers, strategy.candidates.map(candidate => candidate.number));
-  assert.equal(fixed.forecast.date, strategy.forecastFor);
-  assert.equal(fixed.latest.issue, backtest.rows[0].issue);
+  const alert = omissionAlerts.find(alert => alert.method === label + ' · 频率前10名次 · 未中阶梯跟买');
+  assert.ok(alert);
+  assert.equal(alert.latest.issue, backtest.rows[0].issue);
   const peakRanks = [...performance.ranks].sort((a, b) => b.count - a.count || a.rank - b.rank).slice(0, 10);
-  for (const alert of omissionAlerts.filter(alert => alert.method.startsWith(label + ' · 频率前'))) {
-    assert.deepEqual(alert.forecast.numbers, peakRanks.map(({ rank }) => strategy.ranking[rank - 1].number));
-    assert.equal(alert.forecast.date, strategy.forecastFor);
-  }
+  assert.deepEqual(alert.forecast.numbers, peakRanks.map(({ rank }) => strategy.ranking[rank - 1].number));
+  assert.equal(alert.forecast.date, strategy.forecastFor);
 }
-console.log('PASS: thresholds, positive gap modes, prior record ties and breaks, and matching forecasts');
+console.log('PASS: record alerts, prediction matching, and only the omission step plan is shown');

@@ -3,17 +3,15 @@ import fs from 'node:fs';
 import {cleanDraws,calendarOffset,ZODIACS,analyze} from '../lib/model.ts';
 import {buildOmissions} from '../lib/omissions.ts';
 import {scoreOmissionStrategy} from '../lib/omission-strategy.ts';
-import {backtestOmissionTop10,settleOmissionTop10} from '../lib/omission-backtest.ts';
+import {backtestOmissionTop10,summarizeOmissionTop10} from '../lib/omission-backtest.ts';
 const bet={issue:'1',time:'2026-01-01 21:35:00',trainingThroughIssue:'0',trainingThroughTime:'2025-12-31 21:35:00',numbers:[1,2,3,4,5,6,7,8,9,10],scores:[],specialNumber:7};
-const hand=settleOmissionTop10([bet,{...bet,issue:'2',time:'2026-01-02 21:35:00',specialNumber:11}]);
-assert.equal(hand.summary.stakeCents,20000);
-assert.equal(hand.summary.returnCents,47000);
-assert.equal(hand.summary.profitCents,27000);
-assert.equal(hand.rows[1].profitCents,37000);
-assert.equal(hand.rows[0].profitCents,-10000);
-assert.equal(hand.rows[0].cumulativeProfitCents,27000);
-assert.throws(()=>settleOmissionTop10([{...bet,numbers:[1,1,2,3,4,5,6,7,8,9]}]),/不同/);
-assert.throws(()=>settleOmissionTop10([{...bet,trainingThroughTime:bet.time}]),/当期或未来/);
+const hand=summarizeOmissionTop10([bet,{...bet,issue:'2',time:'2026-01-02 21:35:00',specialNumber:11}]);
+assert.equal(hand.summary.draws,2);
+assert.equal(hand.summary.hits,1);
+assert.equal(hand.summary.hitRate,0.5);
+assert.deepEqual(hand.rows.map(row=>row.hit),[false,true]);
+assert.throws(()=>summarizeOmissionTop10([{...bet,numbers:[1,1,2,3,4,5,6,7,8,9]}]),/不同/);
+assert.throws(()=>summarizeOmissionTop10([{...bet,trainingThroughTime:bet.time}]),/当期或未来/);
 const raw=JSON.parse(fs.readFileSync('lib/seed.json','utf8')),{rows}=cleanDraws(raw);
 const b=backtestOmissionTop10(rows,calendarOffset),byIssue=new Map(b.rows.map(r=>[r.issue,r]));
 // Every incremental prediction must match a physical prefix-only recomputation.
@@ -43,14 +41,10 @@ for(const index of indexes){
  const counterpart=backtestOmissionTop10(changed,calendarOffset).rows.find(r=>r.issue===target.issue);
  assert.deepEqual(counterpart.numbers,target.numbers);assert.deepEqual(counterpart.scores,target.scores);assert.deepEqual(counterpart.ranking,target.ranking);mutations++;
 }
-let profit=0,hits=0;
-for(const row of chronological){
- assert.equal(row.stakeCents,10000);assert.equal(row.hit,row.numbers.includes(row.specialNumber));
- const returned=row.hit?47000:0;assert.equal(row.returnCents,returned);
- profit+=returned-10000;assert.equal(row.cumulativeProfitCents,profit);hits+=Number(row.hit);
-}
-assert.equal(b.summary.profitCents,profit);assert.equal(b.summary.stakeCents,10000*b.summary.draws);
-assert.equal(b.summary.returnCents,47000*hits);assert.equal(b.summary.hits,hits);
+for(const row of chronological)assert.equal(row.hit,row.numbers.includes(row.specialNumber));
+assert.equal(b.summary.hits,chronological.filter(row=>row.hit).length);
+assert.ok(!('profitCents' in b.summary));
+assert.ok(b.rows.every(row=>!('stakeCents' in row)));
 assert.deepEqual(analyze(raw).omissionBacktest,b);
 assert.deepEqual(analyze([...raw].reverse().concat(raw.slice(0,20))).omissionBacktest,b);
 assert.ok(!('regular' in analyze(raw).omissions.scopes));

@@ -39,7 +39,7 @@ for(const scope of ['special','all']){
  assert.equal(s.hitDistribution.reduce((sum,r)=>sum+r.count,0),s.draws);
  assert.ok(Math.abs(s.ranges.reduce((sum,r)=>sum+r.rate,0)-1)<1e-12);
  assert.ok(s.hitBaseline>10/49&&s.hitBaseline<1);
- assert.equal(mode.backtest.summary.profitCents,mode.backtest.rows.reduce((sum,r)=>sum+r.profitCents,0));
+ assert.equal(mode.backtest.summary.hits,mode.backtest.rows.filter(row=>row.hit).length);
 }
 assert.deepEqual(a.omissionModes.special.strategy,a.omissionStrategy);
 assert.deepEqual(a.omissionModes.special.backtest,a.omissionBacktest);

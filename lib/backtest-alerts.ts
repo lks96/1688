@@ -2,7 +2,7 @@ import { ANNUAL_BET_WARMUP, type AnnualHistoryResult } from './annual-history.ts
 import type { IntersectionHistoryResult } from './intersection-history.ts';
 import type { LongHistoryResult } from './long-history.ts';
 import type { Analysis } from './model.ts';
-import { backtestFrequentRankNumbers, FREQUENT_RANK_PLANS, RANK_STEP_MODES } from './omission-backtest.ts';
+import { backtestFrequentRankNumbers, backtestOmissionRankStep, OMISSION_RANK_METHOD, RANK_STEP_MODES } from './omission-backtest.ts';
 import { topFrequencyRankNumbers } from './omission-performance.ts';
 import { summarizePresence } from './rank-step.ts';
 
@@ -80,23 +80,12 @@ export function buildOmissionAlerts(modes: Analysis['omissionModes'] | undefined
   const alerts: BacktestAlert[] = [];
   for (const [scope, label] of SCORING_SOURCES) {
     const { strategy, backtest } = modes[scope];
-    const forecast = {
-      date: strategy.forecastFor,
-      numbers: strategy.candidates.map(candidate => candidate.number),
-      ready: true,
-      bought: true,
-    };
-    appendBacktestAlert(alerts, 'omissions', `${label} · 评分前10码 · 每期固定10元`, backtest.rows, backtest.rows[0], forecast);
-
-    // Use the same observed rank frequencies and tie order as the omissions page.
     const performance = scope === 'all' ? backtest.allPerformance : backtest.performance;
     const numbers = topFrequencyRankNumbers(performance.ranks).map(rank => strategy.ranking[rank - 1].number);
-    for (const [plan, name] of FREQUENT_RANK_PLANS) {
-      const ledger = backtestFrequentRankNumbers(backtest.rows, plan);
-      appendBacktestAlert(alerts, 'omissions', `${label} · 频率前10名次 · ${name}`, ledger.rows, backtest.rows[0], {
-        date: forecast.date, numbers, ready: ledger.next.ready, bought: ledger.next.bought,
-      });
-    }
+    const ledger = backtestOmissionRankStep(backtest.rows);
+    appendBacktestAlert(alerts, 'omissions', `${label} · 频率前10名次 · ${OMISSION_RANK_METHOD}`, ledger.rows, backtest.rows[0], {
+      date: strategy.forecastFor, numbers, ready: ledger.next.ready, bought: ledger.next.bought,
+    });
   }
   return alerts;
 }
