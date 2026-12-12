@@ -90,3 +90,83 @@ for (const mode of ['rotation','weighted']) {
   assert.deepEqual(updated.ranking,target.ranking);
 }
 console.log('PASS: both full rankings, five pairs of odds, date boundaries, migration, plan totals and',tested,'ticket checks');
+
+// With replacement enabled, payout and hits follow the final ticket. The
+// original 12 signs and the configured ranks must remain unchanged.
+const specialFirst={...horse,actualAnimals:[...'猪牛羊鼠虎兔龙']};
+for (let size=1; size<=5; size++) {
+  const selected=[bet(size,allRanks.slice(0,size))];
+  const changed=settleDraw(specialFirst,selected,true);
+  assert.equal(changed.replaced,1);
+  assert.equal(changed.retained,0);
+  assert.equal(changed.returnCents,10000*normalRates[size-1]);
+  assert.equal(changed.lines[0].animals[0],'猪');
+  assert.equal(settleDraw(specialFirst,selected).returnCents,0);
+  assert.equal(settleDraw(horse,selected,true).returnCents,0);
+  assert.equal(settleDraw({...specialFirst,time:'2027-02-06'},selected,true).specialZodiac,'羊');
+  const lastSpecial={...specialFirst,ranking:[...horse.ranking.slice(1),'马'],actualAnimals:[...'马牛羊鼠虎兔龙']};
+  const includesLast=[bet(size,[...allRanks.slice(0,size-1),12])];
+  const unchanged=settleDraw(lastSpecial,includesLast,true);
+  assert.equal(unchanged.replaced,0);
+  assert.equal(unchanged.retained,1);
+  assert.equal(unchanged.returnCents,10000*specialRates[size-1]);
+}
+const mixedPair=[bet(2,[1,2,12])];
+const pairs=settleDraw(specialFirst,mixedPair,true);
+assert.equal(pairs.replaced,1);
+assert.equal(pairs.retained,1);
+assert.equal(pairs.hits,2);
+assert.equal(pairs.returnCents,80000);
+const pairDetails=ticketDetails(mixedPair[0],specialFirst.ranking,'马',specialFirst.actualAnimals,true);
+assert.deepEqual(pairDetails.map(t=>t.animals.join('')),['猪牛','马猪','牛猪']);
+assert.deepEqual(pairDetails.map(t=>t.multiplier),[4,3.5,4]);
+assert.equal(settleDraw(horse,[{...mixedPair[0],enabled:false}],true).replaced,0);
+assert.equal(settleDraw(horse,[bet(1,[1],0)],true).replaced,0);
+assert.equal(settleDraw(specialFirst,[bet(1,[1,12])],true).returnCents,40000);
+assert.equal(settleDraw({...specialFirst,time:'2026-02-16'},[bet(1,[1])],true).replaced,0);
+assert.equal(settleDraw({...specialFirst,time:'2027-02-06'},[bet(1,[3])],true).replaced,1);
+let swapped=0, kept=0;
+for (const mode of ['rotation','weighted']) {
+  const {performance}=zodiacBacktest(analysis,mode);
+  const before=JSON.stringify(performance);
+  const originalLedger=settleBacktest(performance,rules);
+  const revised=settleBacktest(performance,rules,true);
+  assert.equal(revised.summary.stakeCents,originalLedger.summary.stakeCents);
+  assert.equal(revised.summary.tickets,originalLedger.summary.tickets);
+  assert.equal(JSON.stringify(performance),before);
+  assert.deepEqual(settleBacktest(performance,rules,false),originalLedger);
+  for (const row of revised.rows) {
+    for (const [i,rule] of rules.entries()) {
+      const original=ticketDetails(rule,row.ranking,row.specialZodiac);
+      const updated=ticketDetails(rule,row.ranking,row.specialZodiac,row.actualAnimals,true);
+      const last=row.ranking.at(-1);
+      let revenue=0, hits=0, replacements=0, retained=0;
+      for (let j=0;j<original.length;j++){
+        const ticket=original[j].animals;
+        const replacement=ticket.includes(row.specialZodiac)&&!ticket.includes(last);
+        const expected=replacement?ticket.map(z=>z===row.specialZodiac?last:z):ticket;
+        assert.equal(updated[j].animals.join(''),expected.join(''));
+        assert.equal(updated[j].replaced,replacement);
+        const hasSpecial=expected.includes(row.specialZodiac);
+        const rate=(hasSpecial?specialRates:normalRates)[rule.size-1];
+        assert.equal(updated[j].multiplier,rate);
+        if (expected.every(z=>row.actualAnimals.includes(z))) {
+          hits++;
+          revenue+=Math.round(Math.round(rule.stake*100)*Math.round(rate*10)/10);
+        }
+        replacements+=Number(replacement);
+        retained+=Number(hasSpecial);
+      }
+      const line=row.lines[i];
+      assert.equal(line.returnCents,revenue);
+      assert.equal(line.hits,hits);
+      assert.equal(line.replaced,replacements);
+      assert.equal(line.retained,retained);
+      swapped+=replacements;
+      kept+=retained;
+    }
+  }
+  assert.equal(revised.summary.replaced,revised.rows.reduce((sum,r)=>sum+r.replaced,0));
+  assert.equal(revised.summary.retained,revised.rows.reduce((sum,r)=>sum+r.retained,0));
+}
+console.log('PASS: both algorithms and all five sizes, replacement on/off, duplicate tickets, lunar rollover, rank 12 conflicts', {swapped,kept});

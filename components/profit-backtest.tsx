@@ -4,7 +4,7 @@ import {useEffect, useMemo, useRef, useState, type FormEvent} from 'react';
 import {Check, ChevronDown, Pencil, Plus, Trash2, X} from 'lucide-react';
 import {zodiacBacktest, type Analysis, type HitMetrics, type ZodiacBacktestMode} from '@/lib/model';
 import {
-  BET_TYPES, defaultRules, planCost, restoreRules, ruleCost, settleBacktest, specialZodiacForDate,
+  BET_TYPES, defaultRules, planCost, restoreRules, ruleCost, ruleSelection, settleBacktest, specialZodiacForDate,
   ticketCount, ticketDetails, validateRule, type Rule, type SettledPerformance,
 } from '@/lib/settlement';
 
@@ -17,6 +17,7 @@ const pct = (v:number) => (v*100).toFixed(1)+'%';
 const ranksText = (rule:Rule) => '第'+rule.ranks.join('、')+'名';
 const ruleLabel = (rule:Rule) => BET_TYPES[rule.size-1].label+' · '+ranksText(rule);
 const rulesKey = 'zodiac-rank-rules-v2';
+const replaceKey = 'zodiac-replace-special-v1';
 const algorithms = [
   {id:'rotation', label:'动态轮换'},
   {id:'weighted', label:'平肖加权'},
@@ -39,12 +40,22 @@ export function Comparison({analysis:a,metric,topThree=false}:{analysis:Analysis
   </section>;
 }
 
-type Forecast = {ranking:string[]; special:string};
+type Forecast = {ranking:string[]; special:string; replaceSpecial:boolean};
+
+function ReplacementNote({special,last,replaced,retained}:{
+  special:string;last:string;replaced:number;retained:number;
+}) {
+  if (!replaced && !retained) return null;
+  return <p className="zb-replacement">
+    {replaced>0&&<b>{replaced} 注将{special}换为{last}（第12名）</b>}
+    {retained>0&&<span>{retained} 注保留{special}（{last===special?'本命生肖排在末位':'已含'+last}）</span>}
+  </p>;
+}
 type EditorProps = Forecast & {
   initial?:Rule; others:Rule[]; close:()=>void; save:(rule:Rule)=>void;
 };
 
-function RuleEditor({initial, others, close, save, ranking, special}:EditorProps) {
+function RuleEditor({initial, others, close, save, ranking, special, replaceSpecial}:EditorProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [size, setSize] = useState<Rule['size']>(initial?.size ?? 1);
   const [ranks,setRanks] = useState(initial?.ranks ?? []);
@@ -88,6 +99,8 @@ function RuleEditor({initial, others, close, save, ranking, special}:EditorProps
         </label>)}
       </div>
       <p className="zb-help">上方显示下一期生肖，本命生肖为{special}。回测按每期排名选取生肖。{size===1?'每选一个名次计一注。':'勾选超过'+size+'个名次时，每种'+odds.label+'组合各计一注。'}</p>
+      {replaceSpecial && tickets>0 && rule.enabled && rule.stake>0 &&
+        <ReplacementNote special={special} {...ruleSelection(rule,ranking,special,replaceSpecial)}/>}
       <label className="zb-stake">每注金额（元）
         <input type="number" min="0" max="1000000" step="0.01" inputMode="decimal" required placeholder="输入金额"
           value={stake} onChange={e=>setStake(e.target.value)}/>
@@ -103,23 +116,26 @@ function RuleEditor({initial, others, close, save, ranking, special}:EditorProps
   </dialog>;
 }
 
-function Tickets({rule,ranking,special,actual}:{rule:Rule; actual?:string[]} & Forecast) {
+function Tickets({rule,ranking,special,actual,replaceSpecial}:{rule:Rule; actual?:string[]} & Forecast) {
   const [count,setCount]=useState(0);
   if (!ruleCost(rule).tickets) return null;
-  const tickets=count?ticketDetails(rule,ranking,special,actual):[];
+  const tickets=count?ticketDetails(rule,ranking,special,actual,replaceSpecial):[];
   return <div className="zb-ticket-list">
     <button type="button" className="zb-link" aria-expanded={!!count} onClick={()=>setCount(count?0:12)}>
       {count?'收起组合':'查看各注'}<ChevronDown size={14}/>
     </button>
-    {tickets.slice(0,count).map(ticket=><p key={ticket.animals.join('')}>
-      {ticket.animals.join('＋')} · {ticket.multiplier}倍{actual && (ticket.hit?' · 命中':' · 未中')}
+    {tickets.slice(0,count).map((ticket,i)=><p key={i}>
+      {ticket.animals.join('＋')} · {ticket.multiplier}倍
+      {ticket.replaced?' · '+special+'换为'+ranking[11]:
+        replaceSpecial&&ticket.animals.includes(special)?' · 保留'+special:''}
+      {actual && (ticket.hit?' · 命中':' · 未中')}
     </p>)}
     {count<tickets.length&&<button type="button" className="zb-link" onClick={()=>setCount(count+24)}>再显示24注</button>}
   </div>;
 }
 
 type SettingsProps = Forecast & {rules:Rule[]; update:(rules:Rule[])=>void; forecastFor:string};
-function RuleSettings({rules,update,ranking,special,forecastFor}:SettingsProps) {
+function RuleSettings({rules,update,ranking,special,forecastFor,replaceSpecial}:SettingsProps) {
   const [editing,setEditing]=useState<number|null>(null);
   const [undo,setUndo]=useState<Rule[]|null>(null);
   const apply=(next:Rule[])=>{setUndo(rules);update(next);setEditing(null);};
@@ -134,21 +150,24 @@ function RuleSettings({rules,update,ranking,special,forecastFor}:SettingsProps) 
       <button className="primary" type="button" onClick={()=>setEditing(rules.length)}><Plus size={17}/>新增规则</button>
     </div>
     <p className="zb-help">下一期 {date(forecastFor)} · 本命生肖 {special}。各条规则独立结算，重复组合分别计费。</p>
+    {replaceSpecial&&<p className="zb-help">替换已开启 · 下一期第12名为{ranking[11]}。下方保留原始排名，各条规则显示替换后的组合。</p>}
     <div className="zb-order" aria-label="下一期十二生肖排序">{ranking.map((z,i)=>
       <span key={z} className={z===special?'is-special':''}><small>{i+1}</small>{z}</span>)}
     </div>
     {rules.length===0&&<p className="zb-help">还没有规则，点击“新增规则”开始设置。</p>}
     {rules.map((rule,i)=>{
       const cost=ruleCost(rule);
-      const animals=rule.ranks.map(rank=>ranking[rank-1]);
+      const selection=ruleSelection(rule,ranking,special,replaceSpecial);
+      const {animals}=selection;
       const odds=BET_TYPES[rule.size-1];
       return <div className="zb-rule" key={i}>
         <div className="zb-rule-main">
           <label><input type="checkbox" checked={rule.enabled} aria-label={'启用'+ruleLabel(rule)}
             onChange={()=>replace(i,{...rule,enabled:!rule.enabled})}/>{ruleLabel(rule)}</label>
-          <p>{animals.join('、')} · {rule.ranks.length===rule.size
-            ? (animals.includes(special)?odds.special:odds.normal)+'倍'
-            : '普通'+odds.normal+'倍 / 含'+special+odds.special+'倍'}</p>
+          <p>{animals.join('、')} · {!animals.includes(special) ? odds.normal+'倍' :
+            rule.ranks.length===rule.size ? odds.special+'倍' :
+            '普通'+odds.normal+'倍 / 含'+special+odds.special+'倍'}</p>
+          <ReplacementNote special={special} {...selection}/>
         </div>
         <div className="zb-rule-price"><strong>{rule.enabled?amount(cost.stakeCents)+' 元':'已暂停'}</strong>
           <p>{ticketCount(rule.ranks.length,rule.size)} 注 × {amount(Math.round(rule.stake*100))} 元</p></div>
@@ -156,7 +175,7 @@ function RuleSettings({rules,update,ranking,special,forecastFor}:SettingsProps) 
           <button type="button" className="zb-link" onClick={()=>setEditing(i)}><Pencil size={15}/>编辑</button>
           <button type="button" className="zb-icon" aria-label={'删除'+ruleLabel(rule)} title="删除" onClick={()=>apply(rules.filter((_,index)=>index!==i))}><Trash2 size={17}/></button>
         </div>
-        {cost.tickets>1&&<Tickets rule={rule} ranking={ranking} special={special}/>}
+        {cost.tickets>1&&<Tickets rule={rule} ranking={ranking} special={special} replaceSpecial={replaceSpecial}/>}
       </div>;
     })}
     <div className="zb-row zb-settings-footer">
@@ -167,10 +186,10 @@ function RuleSettings({rules,update,ranking,special,forecastFor}:SettingsProps) 
         <p className="zb-help">每注按当期 01 号对应的生肖确定倍数，农历换年后自动切换。</p>
       </details>
       <div>{undo&&<button type="button" className="zb-link" onClick={()=>{update(undo);setUndo(null);}}>撤销上次修改</button>}
-        <button type="button" className="zb-link" onClick={()=>apply(defaultRules())}>恢复默认</button></div>
+        <button type="button" className="zb-link" onClick={()=>apply(defaultRules())}>恢复默认规则</button></div>
     </div>
     {editing!==null&&<RuleEditor initial={rules[editing]} others={rules.filter((_,i)=>i!==editing)}
-      ranking={ranking} special={special} close={()=>setEditing(null)} save={rule=>replace(editing,rule)}/>}
+      ranking={ranking} special={special} replaceSpecial={replaceSpecial} close={()=>setEditing(null)} save={rule=>replace(editing,rule)}/>}
   </section>;
 }
 
@@ -208,7 +227,7 @@ function Overview({summary,rules,label}:{summary:Summary;rules:Rule[];label:stri
   </>;
 }
 
-function Period({row,rules}:{row:SettledPerformance;rules:Rule[]}) {
+function Period({row,rules,replaceSpecial}:{row:SettledPerformance;rules:Rule[];replaceSpecial:boolean}) {
   const [open,setOpen]=useState(false);
   return <details className="zb-period" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>
@@ -228,12 +247,14 @@ function Period({row,rules}:{row:SettledPerformance;rules:Rule[]}) {
         const rule=rules[i], odds=BET_TYPES[rule.size-1];
         return <div className="zb-result" key={i}>
           <div><strong>{ruleLabel(rule)}</strong>
-            <p>{line.animals.map(z=><span key={z} className={line.matched.includes(z)?'is-hit':''}>{z}</span>)}</p></div>
+            <p>{line.animals.map((z,j)=><span key={j} className={line.matched.includes(z)?'is-hit':''}>{z}</span>)}</p>
+            <ReplacementNote special={row.specialZodiac} last={row.ranking[11]} replaced={line.replaced} retained={line.retained}/>
+          </div>
           <div>命中 {line.hits} / {line.tickets} 注
             <p>{line.normalHits} 注 × {odds.normal} 倍 · {line.specialHits} 注 × {odds.special} 倍</p></div>
           <div>投入 {amount(line.stakeCents)} 元 · 返还 {amount(line.returnCents)} 元
             <p className={tone(line.profitCents)}>盈亏 {signed(line.profitCents)} 元</p></div>
-          <Tickets rule={rule} ranking={row.ranking} special={row.specialZodiac} actual={row.actualAnimals}/>
+          <Tickets rule={rule} ranking={row.ranking} special={row.specialZodiac} actual={row.actualAnimals} replaceSpecial={replaceSpecial}/>
         </div>;
       })}
     </div>}
@@ -243,19 +264,28 @@ function Period({row,rules}:{row:SettledPerformance;rules:Rule[]}) {
 export default function ProfitBacktest({analysis}:{analysis:Analysis}){
   const [selected,setSelected]=useState<ZodiacBacktestMode>('rotation');
   const [rules,setRules]=useState<Rule[]>(defaultRules);
+  const [replaceSpecial,setReplaceSpecial]=useState(false);
   const [notice,setNotice]=useState('');
   const [limit,setLimit]=useState(10);
   const label=algorithms.find(option=>option.id===selected)!.label;
   const backtest=useMemo(()=>zodiacBacktest(analysis,selected),[analysis,selected]);
-  const {summary,rows}=useMemo(()=>settleBacktest(backtest.performance,rules),[backtest,rules]);
+  const {summary,rows}=useMemo(()=>settleBacktest(backtest.performance,rules,replaceSpecial),[backtest,rules,replaceSpecial]);
   useEffect(()=>{
     try {
       const saved=localStorage.getItem(rulesKey) ?? localStorage.getItem('zodiac-ranked-settlement-v1');
       if(saved!==null) setRules(restoreRules(JSON.parse(saved)));
+      setReplaceSpecial(localStorage.getItem(replaceKey)==='true');
       localStorage.removeItem('zodiac-settlement-method-v1');
       localStorage.removeItem('zodiac-settlement-v2');
     } catch {setNotice('无法读取本机的回测规则，已使用默认设置。');}
   },[]);
+  function toggleReplacement(checked:boolean) {
+    setReplaceSpecial(checked);
+    try {
+      localStorage.setItem(replaceKey,String(checked));
+      setNotice('');
+    } catch {setNotice('替换选项已应用，但未能保存在本机。');}
+  }
   function update(next:Rule[]) {
     setRules(next);
     try {
@@ -275,16 +305,24 @@ export default function ProfitBacktest({analysis}:{analysis:Analysis}){
         </div>
         <p>{selected==='weighted'?'每期用此前90期加权排序。':'动态轮换的前三名按首页候选顺序排列，其余按策略分排序。'}按全部7码（含特码）结算，同肖只计一次。</p>
       </div>
+      <div className="zb-swap">
+        <label><input type="checkbox" checked={replaceSpecial} onChange={e=>toggleReplacement(e.target.checked)}/>
+          将本命生肖替换为当期第12名</label>
+        {replaceSpecial&&<>
+          <p>逐注替换，按替换后的生肖结算。若第12名是本命生肖或已在该注中，则保留原组合。替换后相同的注单仍分别计费。</p>
+          <p role="status">已替换 {summary.replaced} 注 · 保留本命生肖 {summary.retained} 注 · 算法原始排名不变</p>
+        </>}
+      </div>
       <Overview summary={summary} rules={rules} label={label}/>
     </section>
     <Comparison analysis={analysis} metric={backtest.metric} topThree/>
     {notice&&<p className="notice warning" role="status">{notice}</p>}
-    <RuleSettings rules={rules} update={update} ranking={backtest.ranking}
+    <RuleSettings rules={rules} update={update} ranking={backtest.ranking} replaceSpecial={replaceSpecial}
       special={specialZodiacForDate(analysis.forecastFor)} forecastFor={analysis.forecastFor}/>
     <section className="panel zb-history">
       <div className="zb-row"><h2>{label} · 逐期明细</h2><span>共{rows.length}期 · 最新在前</span></div>
       <p className="zb-help">展开查看当期预测排名、开奖生肖和每条规则的返还。</p>
-      {rows.slice(0,limit).map(row=><Period key={row.issue} row={row} rules={rules}/>)}
+      {rows.slice(0,limit).map(row=><Period key={row.issue} row={row} rules={rules} replaceSpecial={replaceSpecial}/>)}
       {limit<rows.length&&<button className="load-more" onClick={()=>setLimit(n=>Math.min(n+10,rows.length))}>
         再显示10期<span>已显示 {limit}/{rows.length} 期</span></button>}
       {rows.length>10&&<button className="show-all-records" onClick={()=>setLimit(limit<rows.length?rows.length:10)}>
