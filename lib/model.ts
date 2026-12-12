@@ -68,6 +68,7 @@ export function rankWeightedZodiacs(rows: readonly WeightedDraw[], targetDate: s
   const baselines = new Map([[targetOffset, baseline]]);
   const deviations = ZODIACS.map(() => 0);
   const last30 = ZODIACS.map(() => 0);
+  const last90 = ZODIACS.map(() => 0);
   let totalWeight = 0;
   for (const [index, row] of history.entries()) {
     if (row.time.slice(0, 10) >= targetDate) throw new Error('平肖预测输入包含当期或之后的数据');
@@ -80,6 +81,7 @@ export function rankWeightedZodiacs(rows: readonly WeightedDraw[], targetDate: s
     ZODIACS.forEach((zodiac, z) => {
       const hit = Number(observed.has(zodiac));
       deviations[z] += weight * (hit - expected[z]);
+      last90[z] += hit;
       if (age < 30) last30[z] += hit;
     });
   }
@@ -87,7 +89,9 @@ export function rankWeightedZodiacs(rows: readonly WeightedDraw[], targetDate: s
   return ZODIACS.map((zodiac, z) => ({
     zodiac,
     strategyScore: 100 * (baseline[z] + deviations[z] / (30 + totalWeight)),
+    base: baseline[z],
     last30: last30[z],
+    last90: last90[z],
     numbers: Array.from({length: 49}, (_, i) => i + 1).filter(n => (targetOffset - n + 121) % 12 === z),
   })).sort((a, b) => b.strategyScore - a.strategyScore || ZODIACS.indexOf(a.zodiac) - ZODIACS.indexOf(b.zodiac));
 }
@@ -206,7 +210,7 @@ export function analyze(raw:RawDraw[],cutoff=chinaNow()){
   const weightedZodiacs = {
     all: rankWeightedZodiacs(rows, forecastFor).slice(0, 3),
   };
-  // Only the initial window is missing from performance. Replay on demand in the backtest tab.
+  // Only the initial window is missing from performance. Replay on demand for the weighted overview and backtest.
   const start = testPredictions[0].trainingDraws;
   const weightedWarmup = rows.slice(start - 90, start).map(({time, offset, animals}) => ({time, offset, animals}));
   return {weightedWarmup,weightedZodiacs,omissions,omissionStrategy,omissionBacktest,omissionModes,modelVersion:MODEL_VERSION,variants,rotationPolicy,research:{status:'exploratory_reused_history',independentValidation:false,preDrawArchive:false,note:''},
@@ -223,6 +227,7 @@ export type HitMetrics = Pick<Metrics, 'draws' | 'meanHits' | 'anyHit' | 'allHit
 
 export function zodiacBacktest(analysis: Analysis, mode: ZodiacBacktestMode) {
   if (mode === 'rotation') return {
+    standings: analysis.ranking,
     ranking: analysis.ranking.map(item=>item.zodiac),
     candidates: analysis.candidates,
     performance: analysis.variants.rotation.performance,
@@ -247,6 +252,22 @@ export function zodiacBacktest(analysis: Analysis, mode: ZodiacBacktestMode) {
     return {issue, time, trainingThroughIssue, trainingThroughTime, ranking, candidates, actualAnimals, hits};
   }).reverse();
   for (const key of ['meanHits', 'anyHit', 'allHit'] as const) metric[key] /= draws;
-  const ranking = rankWeightedZodiacs(history, analysis.forecastFor).map(item => item.zodiac);
-  return {candidates: analysis.weightedZodiacs.all, ranking, performance, metric};
+  const current = rankWeightedZodiacs(history, analysis.forecastFor);
+  const standings = current.map((item, i) => ({...item, selected: i < 3}));
+  return {candidates: current.slice(0, 3), standings, ranking: current.map(item => item.zodiac), performance, metric};
 }
+
+// Use the same pre-draw rankings and outcomes as the period-by-period backtest.
+// A change of order within the top three does not change the set of candidates.
+export function zodiacOverview(analysis: Analysis, mode: ZodiacBacktestMode) {
+  const {standings, candidates, performance, metric} = zodiacBacktest(analysis, mode);
+  const current = candidates.map(item => item.zodiac);
+  const previous = performance[0].candidates;
+  return {
+    mode, label: mode === 'weighted' ? '平肖加权' : analysis.variants.rotation.label,
+    ranking: standings, candidates, performance, metric,
+    added: current.filter(z => !previous.includes(z)),
+    removed: previous.filter(z => !current.includes(z)),
+  };
+}
+export type ZodiacOverview = ReturnType<typeof zodiacOverview>;

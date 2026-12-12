@@ -1,5 +1,5 @@
 import {Check,ChevronRight} from 'lucide-react';
-import type {Analysis} from '@/lib/model';
+import type {Analysis, ZodiacOverview} from '@/lib/model';
 
 const pct=(n:number)=>(n*100).toFixed(1)+'%';
 const num=(n:number)=>String(n).padStart(2,'0');
@@ -8,8 +8,8 @@ export function CandidateDetails({candidates}:{candidates:Analysis['weightedZodi
   return <details className="mobile-candidate-details"><summary><span>查看对应号码与近期频次</span><ChevronRight size={17}/></summary><div className="candidate-detail-list">{candidates.map(r=><div className="candidate-detail" key={r.zodiac}><span className="detail-zodiac">{r.zodiac}</span><div className="detail-numbers"><span>对应号码</span><p>{r.numbers.map(n=><b key={n}>{num(n)}</b>)}</p></div><div className="detail-frequency"><span>近30期</span><strong>{r.last30}<small>/30</small></strong></div></div>)}</div></details>;
 }
 
-export function MobileRanking({analysis}:{analysis:Analysis}){
-  return <div className="ranking-cards">{analysis.ranking.map((r,i)=><article className="ranking-card" key={r.zodiac}><header><div><span className="ranking-index">{num(i+1)}</span><strong>{r.zodiac}</strong></div><div className="ranking-score"><span>{r.strategyScore===null?'模型估计':r.selected?'策略分 · 入选':'策略分'}</span><b>{r.strategyScore===null?pct(r.score):r.strategyScore.toFixed(1)+'分'}</b></div></header><dl><div><dt>理论概率</dt><dd>{pct(r.base)}</dd></div><div><dt>近30期出现</dt><dd>{r.last30}<span>/30期</span></dd></div><div><dt>近90期出现</dt><dd>{r.last90}<span>/90期</span></dd></div></dl></article>)}</div>;
+export function MobileRanking({ranking}:{ranking:ZodiacOverview['ranking']}){
+  return <div className="ranking-cards">{ranking.map((r,i)=><article className="ranking-card" key={r.zodiac}><header><div><span className="ranking-index">{num(i+1)}</span><strong>{r.zodiac}</strong></div><div className="ranking-score"><span>{r.selected?'策略分 · 入选':'策略分'}</span><b>{r.strategyScore.toFixed(1)+'分'}</b></div></header><dl><div><dt>理论概率</dt><dd>{pct(r.base)}</dd></div><div><dt>近30期出现</dt><dd>{r.last30}<span>/30期</span></dd></div><div><dt>近90期出现</dt><dd>{r.last90}<span>/90期</span></dd></div></dl></article>)}</div>;
 }
 
 export function MobilePerformance({rows}: {rows:Analysis['performance']}){

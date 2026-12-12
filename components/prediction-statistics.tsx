@@ -1,14 +1,14 @@
 'use client';
 import {useMemo,useState} from 'react';
 import {ResponsiveContainer,BarChart,Bar,Cell,LineChart,Line,XAxis,YAxis,CartesianGrid,Tooltip} from 'recharts';
-import type {Analysis} from '@/lib/model';
+import type {ZodiacOverview} from '@/lib/model';
 import {buildPredictionStatistics} from '@/lib/prediction-statistics';
 import {PeriodButtons} from '@/components/statistics-charts';
 const tick={fontSize:11,fill:'#7c8d72'},colors=['#b7bfae','#9bb28b','#799b60','#426d35'];
-export default function PredictionStatistics({analysis}:{analysis:Analysis}){
- const s=useMemo(()=>buildPredictionStatistics(analysis.performance),[analysis.performance]);
+export default function PredictionStatistics({overview}:{overview:ZodiacOverview}){
+ const s=useMemo(()=>buildPredictionStatistics(overview.performance),[overview.performance]);
  const [period,setPeriod]=useState(30),series=period?s.series.slice(-period):s.series;
- return <section className="panel prediction-statistics"><div className="panel-heading"><div><h2>动态轮换 · 命中统计</h2><p>{s.from} 至 {s.to} · {s.draws}期</p></div><span className="subtle-tag">单期3个生肖</span></div>
+ return <section className="panel prediction-statistics"><div className="panel-heading"><div><h2>{overview.label} · 命中统计</h2><p>{s.from} 至 {s.to} · {s.draws}期</p></div><span className="subtle-tag">单期3个生肖</span></div>
   <div className="hit-event-grid">{[{label:'3个全中',v:s.allThree},{label:'恰好中2个',v:s.exactTwo}].map(({label,v})=><article className="hit-event" key={label}><header><h3>{label}</h3><span>{(v.rate*100).toFixed(1)}%</span></header><div className="hit-event-main"><div><strong>{v.count}<small>次</small></strong><span>累计出现</span></div><div><strong>{v.censored?'≥':''}{v.missing}<small>期</small></strong><span>{v.missing===0?'本期已达到':'连续未出现'}</span></div></div><dl><div><dt>近{s.recentDraws}期</dt><dd>{v.recent30}次</dd></div><div><dt>历史最长未出现</dt><dd>{v.longestMissing}期</dd></div><div className="hit-last"><dt>上次出现</dt><dd>{v.last?`${v.last.issue}期 · ${v.last.time.slice(0,10)}`:'本段回测未出现'}</dd></div></dl></article>)}</div>
   <p className="stats-small-note">中2个按恰好2个计算；本期达到记0期，按已开奖期数计。</p>
   <div className="stats-mini-grid"><div><span>近{s.recentDraws}期平均命中</span><strong>{s.recentMean.toFixed(2)}<small>个</small></strong></div><div><span>当前连续至少中1个</span><strong>{s.consecutiveHits}<small>期</small></strong></div><div><span>历史最长连续0中</span><strong>{s.longestZero}<small>期</small></strong></div><div><span>近{s.recentDraws}期全中</span><strong>{s.allThree.recent30}<small>次</small></strong></div></div>
