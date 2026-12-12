@@ -17,6 +17,48 @@ const num=(n:number)=>String(n).padStart(2,'0');
 function Brand(){return <div className="brand"><span className="brand-mark"><i/><i/><i/><i/><i/><i/><i/><i/></span><span>生肖观察<small>ZODIAC OBSERVER</small></span></div>;}
 function Balls({numbers,animals,small=false}:{numbers:number[];animals:string[];small?:boolean}){return <div className={'balls '+(small?'small':'')}>{numbers.map((n,i)=><div className={'ball-item '+(i===6?'special':'')} key={i}>{i===6&&<span className="plus">+</span>}<span className="ball">{num(n)}</span><span className="animal-label">{animals[i]}</span></div>)}</div>;}
 
+function CandidateCards({candidates}: {candidates: Analysis['weightedZodiacs']['regular']}) {
+  return <>
+    <div className="candidate-grid">
+      {candidates.map((item, i) => <article className={'candidate-card ' + (i === 0 ? 'featured' : '')} key={item.zodiac}>
+        <div className="candidate-top"><span>{num(i + 1)} <i>/</i> 候选生肖</span><ArrowUpRight size={19}/></div>
+        <span className="watermark" aria-hidden="true">{item.zodiac}</span>
+        <div className="candidate-main">
+          <h3>{item.zodiac}</h3>
+          <div><strong>{item.strategyScore.toFixed(1)}分</strong><span className="desktop-probability-label">策略分</span><span className="mobile-probability-label">策略分</span></div>
+        </div>
+        <div className="candidate-bottom">
+          <div><span>对应号码</span><p>{item.numbers.map(n => <b key={n}>{num(n)}</b>)}</p></div>
+          <div className="recent-tag">近30期<br/><strong>{item.last30}<small>/30期</small></strong></div>
+        </div>
+      </article>)}
+    </div>
+    <CandidateDetails candidates={candidates}/>
+  </>;
+}
+
+function WeightedForecast({analysis}: {analysis: Analysis}) {
+  const [mode, setMode] = useState<'regular' | 'all'>('regular');
+  return <section className="weighted-forecast" aria-labelledby="weighted-title">
+    <div className="section-title">
+      <h2 id="weighted-title">平肖加权 · 下一期候选</h2>
+      <span className="date-tag"><Calendar size={14}/>{date(analysis.forecastFor)}</span>
+    </div>
+    <div className="weighted-options">
+      <div className="chart-periods" role="group" aria-label="平肖统计范围">
+        {(['regular', 'all'] as const).map(key => <button key={key} type="button"
+          className={mode === key ? 'active' : ''} aria-pressed={mode === key} onClick={() => setMode(key)}>
+          {key === 'regular' ? '平码（前6码）' : '全部7码（含特码）'}
+        </button>)}
+      </div>
+      <p>近90期按时间加权，越近期权重越高。同一期同生肖只计一次，策略分仅用于排序。</p>
+    </div>
+    <div aria-live="polite">
+      <CandidateCards candidates={analysis.weightedZodiacs[mode]}/>
+    </div>
+  </section>;
+}
+
 export default function ZodiacDashboard({initialTab='overview'}:{initialTab?:'overview'|'long-history'|'annual-history'}){
   const [authenticated,setAuthenticated]=useState<boolean|null>(null),[password,setPassword]=useState(''),[show,setShow]=useState(false),[loginBusy,setLoginBusy]=useState(false),[loginError,setLoginError]=useState('');
   const [historyLimit,setHistoryLimit]=useState(10);
@@ -38,7 +80,7 @@ export default function ZodiacDashboard({initialTab='overview'}:{initialTab?:'ov
     onOpen={page=>{setTab(page);window.scrollTo({top:0,behavior:'auto'});}}/>
   {!a&&tab!=='long-history'&&tab!=='annual-history'?<div className="loading-panel"><span className="loader"/><h2>{error?'暂时无法载入':'正在同步开奖记录'}</h2>{error&&<button className="primary" onClick={()=>load(true)}>重新加载</button>}</div>:<>
   {a&&tab!=='annual-history'&&<div className="data-strip"><div><span className="tiny-icon"><Database size={15}/></span><span>有效历史记录<strong>{a.audit.usableRows}<em>期</em></strong></span></div><div><span className="tiny-icon"><History size={15}/></span><span>最新开奖期号<strong>{a.latest.issue}</strong></span></div><div><span className="tiny-icon"><Calendar size={15}/></span><span>数据截止<strong>{date(a.latest.time)}</strong></span></div><div><span className="tiny-icon"><Check size={15}/></span><span>{state?.source==='live'?'已连接开奖接口':state?.source==='partial'?'部分接口已同步':'已载入有效历史记录'}<strong className="sync-time">{state?.fetchedAt?state.fetchedAt.slice(11)+' 检查':'历史快照'}<em>北京时间</em></strong></span></div></div>}
-  {tab==='overview'&&a&&<><section className="section-title"><div><h2>{variant?.label||'动态轮换'} · 下一期候选</h2></div><span className="date-tag"><Calendar size={14}/>{date(a.forecastFor)}</span></section><div className="candidate-grid">{a.candidates.map((item,i)=><article className={'candidate-card '+(i===0?'featured':'')} key={item.zodiac}><div className="candidate-top"><span>{num(i+1)} <i>/</i> 候选生肖</span><ArrowUpRight size={19}/></div><span className="watermark" aria-hidden="true">{item.zodiac}</span><div className="candidate-main"><h3>{item.zodiac}</h3><div><strong>{item.strategyScore.toFixed(1)+'分'}</strong><span className="desktop-probability-label">策略分</span><span className="mobile-probability-label">策略分</span></div></div><div className="candidate-bottom"><div><span>对应号码</span><p>{item.numbers.map(n=><b key={n}>{num(n)}</b>)}</p></div><div className="recent-tag">近30期<br/><strong>{item.last30}<small>/30期</small></strong></div></div></article>)}</div><CandidateDetails analysis={a}/><RotationChanges analysis={a}/><section className="panel latest-panel"><div className="panel-heading"><div><h2>最新一期开奖<span className="subtle-tag">{a.latest.issue}期</span></h2><p>{a.latest.time} · 北京时间</p></div><button className="text-button" onClick={()=>setTab('history')}>查看记录<ChevronRight size={15}/></button></div><Balls numbers={a.latest.numbers} animals={a.latest.animals}/></section><PredictionStatistics analysis={a}/><Comparison analysis={a} metric={metric!}/><Ranking analysis={a}/></>}
+  {tab==='overview'&&a&&<><section className="section-title"><div><h2>{variant?.label||'动态轮换'} · 下一期候选</h2></div><span className="date-tag"><Calendar size={14}/>{date(a.forecastFor)}</span></section><CandidateCards candidates={a.candidates}/><WeightedForecast analysis={a}/><RotationChanges analysis={a}/><section className="panel latest-panel"><div className="panel-heading"><div><h2>最新一期开奖<span className="subtle-tag">{a.latest.issue}期</span></h2><p>{a.latest.time} · 北京时间</p></div><button className="text-button" onClick={()=>setTab('history')}>查看记录<ChevronRight size={15}/></button></div><Balls numbers={a.latest.numbers} animals={a.latest.animals}/></section><PredictionStatistics analysis={a}/><Comparison analysis={a} metric={metric!}/><Ranking analysis={a}/></>}
   {tab==='long-history'&&<LongHistoryBacktest/>}
   {tab==='annual-history'&&<AnnualHistoryBacktest/>}
   {tab==='omissions'&&<OmissionStatisticsPage statistics={original!.omissions} modes={original!.omissionModes}/>}
@@ -55,5 +97,5 @@ function Ranking({analysis:a}:{analysis:Analysis}){return <section className="pa
 function RotationChanges({analysis:a}:{analysis:Analysis}){
   const policy=a.rotationPolicy;
   const rows=[{issue:'next',time:a.forecastFor,candidates:a.candidates.map(r=>r.zodiac),hits:null},...a.performance.slice(0,6)];
-  return <section className="panel rotation-panel"><div className="panel-heading"><div><h2>这一期，换了哪些？</h2></div></div><div className="rotation-diff"><div><span>本期换入</span><strong>{policy.added.join('、')}</strong></div><div><span>本期换出</span><strong>{policy.removed.join('、')}</strong></div></div><h3>近几期候选对照</h3><div className="rotation-timeline">{rows.map((r,i)=><div key={r.issue} className={i===0?'next':''}><time>{date(r.time)}<small>{i===0?'下一期':r.issue+'期'}</small></time><div className="candidate-pills">{r.candidates.map(z=><span key={z}>{z}</span>)}</div><span className="rotation-result">{r.hits===null?'待开奖':r.hits+'/3'}</span></div>)}</div></section>;
+  return <section className="panel rotation-panel"><div className="panel-heading"><div><h2>动态轮换 · 这一期，换了哪些？</h2></div></div><div className="rotation-diff"><div><span>本期换入</span><strong>{policy.added.join('、')}</strong></div><div><span>本期换出</span><strong>{policy.removed.join('、')}</strong></div></div><h3>近几期候选对照</h3><div className="rotation-timeline">{rows.map((r,i)=><div key={r.issue} className={i===0?'next':''}><time>{date(r.time)}<small>{i===0?'下一期':r.issue+'期'}</small></time><div className="candidate-pills">{r.candidates.map(z=><span key={z}>{z}</span>)}</div><span className="rotation-result">{r.hits===null?'待开奖':r.hits+'/3'}</span></div>)}</div></section>;
 }

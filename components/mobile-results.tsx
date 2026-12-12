@@ -4,8 +4,8 @@ import type {Analysis} from '@/lib/model';
 const pct=(n:number)=>(n*100).toFixed(1)+'%';
 const num=(n:number)=>String(n).padStart(2,'0');
 
-export function CandidateDetails({analysis}:{analysis:Analysis}){
-  return <details className="mobile-candidate-details"><summary><span>查看对应号码与近期频次</span><ChevronRight size={17}/></summary><div className="candidate-detail-list">{analysis.candidates.map(r=><div className="candidate-detail" key={r.zodiac}><span className="detail-zodiac">{r.zodiac}</span><div className="detail-numbers"><span>对应号码</span><p>{r.numbers.map(n=><b key={n}>{num(n)}</b>)}</p></div><div className="detail-frequency"><span>近30期</span><strong>{r.last30}<small>/30</small></strong></div></div>)}</div></details>;
+export function CandidateDetails({candidates}:{candidates:Analysis['weightedZodiacs']['regular']}){
+  return <details className="mobile-candidate-details"><summary><span>查看对应号码与近期频次</span><ChevronRight size={17}/></summary><div className="candidate-detail-list">{candidates.map(r=><div className="candidate-detail" key={r.zodiac}><span className="detail-zodiac">{r.zodiac}</span><div className="detail-numbers"><span>对应号码</span><p>{r.numbers.map(n=><b key={n}>{num(n)}</b>)}</p></div><div className="detail-frequency"><span>近30期</span><strong>{r.last30}<small>/30</small></strong></div></div>)}</div></details>;
 }
 
 export function MobileRanking({analysis}:{analysis:Analysis}){
