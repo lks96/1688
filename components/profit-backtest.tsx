@@ -1,9 +1,9 @@
 'use client';
 
-import {useEffect,useMemo,useState,type FormEvent,type ReactNode} from 'react';
+import {useEffect,useMemo,useState,type FormEvent} from 'react';
 import {Check} from 'lucide-react';
-import {type Analysis} from '@/lib/model';
-import {DEFAULT_SETTLEMENT_RULES,DEFAULT_RANKED_SETTLEMENT_RULES,SETTLEMENT_MULTIPLIERS,specialZodiacForDate,restoreSettlementRules,settleBacktest,validateSettlementRules,type SettlementRules,type SettlementMethod,type SettledPerformance} from '@/lib/settlement';
+import {zodiacBacktest,type Analysis,type HitMetrics,type ZodiacBacktestMode} from '@/lib/model';
+import {DEFAULT_SETTLEMENT_RULES,DEFAULT_RANKED_SETTLEMENT_RULES,SETTLEMENT_MULTIPLIERS,specialZodiacForDate,restoreSettlementRules,settleBacktest,validateSettlementRules,type SettlementRules,type SettlementMethod,type SettledPerformance,type SettlementInput} from '@/lib/settlement';
 
 const amount = (cents:number) => new Intl.NumberFormat('zh-CN',{minimumFractionDigits:cents%100?2:0,maximumFractionDigits:2}).format(cents/100);
 const signed = (cents:number) => (cents>0?'+':cents<0?'−':'')+amount(Math.abs(cents));
@@ -33,7 +33,19 @@ function RuleSettings({rules,onChange,specialZodiac,method}:{rules:SettlementRul
   </form>;
 }
 
-export default function ProfitBacktest({analysis,children}:{analysis:Analysis;children?:ReactNode}){
+const pct=(value:number)=>(value*100).toFixed(1)+'%';
+export function Comparison({analysis:a,metric}:{analysis:Analysis;metric:HitMetrics}){return <section className="panel comparison-panel"><div className="panel-heading"><div><h2>回测统计</h2><p>{metric.draws}期历史逐期模拟 · {date(a.backtestRange.from)} 至 {date(a.backtestRange.to)}</p></div></div><div className="comparison-table"><div className="comparison-head"><span>回测指标</span><span>当前算法</span><span>随机基准</span></div>{([{name:'每期平均命中',model:metric.meanHits.toFixed(2)+'个',base:a.reference.meanHits.toFixed(2)+'个'},{name:'至少命中1个',model:pct(metric.anyHit),base:pct(a.reference.anyHit)},{name:'3个全部出现',model:pct(metric.allHit),base:pct(a.reference.allHit)},]).map(r=><div className="comparison-row" key={r.name}><span>{r.name}</span><strong>{r.model}</strong><span>{r.base}</span></div>)}</div></section>;}
+
+const algorithms = [
+  {id:'rotation', label:'动态轮换'},
+  {id:'weighted', label:'平肖加权'},
+] as const;
+
+export default function ProfitBacktest({analysis}:{analysis:Analysis}){
+  const [selected,setSelected]=useState<ZodiacBacktestMode>('rotation');
+  const label=algorithms.find(option=>option.id===selected)!.label;
+  const backtest=useMemo(()=>zodiacBacktest(analysis,selected),[analysis,selected]);
+
   const [method,setMethod]=useState<SettlementMethod>('ranked-combination');
   const [standardRules,setStandardRules]=useState<SettlementRules>({...DEFAULT_SETTLEMENT_RULES});
   const [rankedRules,setRankedRules]=useState<SettlementRules>({...DEFAULT_RANKED_SETTLEMENT_RULES});
@@ -44,28 +56,40 @@ export default function ProfitBacktest({analysis,children}:{analysis:Analysis;ch
   function changeRules(next:SettlementRules){if(ranked)setRankedRules(next);else setStandardRules(next);try{localStorage.setItem(ranked?'zodiac-ranked-settlement-v1':'zodiac-settlement-v2',JSON.stringify(next));}catch{}}
   function changeMethod(next:SettlementMethod){setMethod(next);setLimit(10);try{localStorage.setItem('zodiac-settlement-method-v1',next);}catch{}}
   const [limit,setLimit]=useState(10);
-  const selected='rotation' as const;
-  const current=useMemo(()=>settleBacktest(analysis.variants.rotation.performance,rules,method),[analysis,rules,method]),summary=current.summary;
+  const current=useMemo(()=>settleBacktest<SettlementInput>(backtest.performance,rules,method),[backtest,rules,method]),summary=current.summary;
   const rows=current.rows.slice(0,limit);
   const singleCount=ranked?1:3,pairCount=ranked?1:3;
-  const forecastCandidates=analysis.candidates.map(z=>z.zodiac);
+  const forecastCandidates=backtest.candidates.map(z=>z.zodiac);
   return <>
-    <section className="panel profit-panel" aria-label="动态轮换平码盈亏">
+    <section className="panel profit-panel" aria-label={label+'盈亏'}>
+      <div className="backtest-selector">
+        <h3>预测算法</h3>
+        <div className="chart-periods" role="group" aria-label="选择回测算法">
+          {algorithms.map(option=><button type="button" key={option.id} aria-pressed={selected===option.id}
+            className={selected===option.id?'active':''} onClick={()=>{setSelected(option.id);setLimit(10);}}>
+            {option.label}
+          </button>)}
+        </div>
+        <p>{selected==='weighted'?'每期用此前90期预测，按全部7码（含特码）结算。':'动态轮换按全部7码（含特码）结算。'}</p>
+        <h3>回测买法</h3>
+      </div>
       <div className="chart-periods" role="group" aria-label="选择回测买法">{([{id:'standard',label:'原有买法'},{id:'ranked-combination',label:'顺序组合 · 单肖＋二连＋三连'}] as const).map(item=><button type="button" key={item.id} aria-pressed={method===item.id} className={method===item.id?'active':''} onClick={()=>changeMethod(item.id)}>{item.label}</button>)}</div>
-      <div className="panel-heading"><div><h2>平码盈亏 · {ranked?'顺序组合':'动态轮换'}</h2><p>{date(summary.from)} 至 {date(summary.to)} · {summary.draws}期历史模拟</p></div><span className="subtle-tag">每期 {amount(Math.round(((rules.singleEnabled?singleCount*rules.singleStake:0)+(rules.pairEnabled?pairCount*rules.pairStake:0)+(rules.tripleEnabled?rules.tripleStake:0))*100))} 元</span></div>
+      <div className="panel-heading"><div><h2>{label} · {ranked?'顺序组合':'原有买法'}盈亏</h2><p>{date(summary.from)} 至 {date(summary.to)} · {summary.draws}期历史模拟</p></div><span className="subtle-tag">每期 {amount(Math.round(((rules.singleEnabled?singleCount*rules.singleStake:0)+(rules.pairEnabled?pairCount*rules.pairStake:0)+(rules.tripleEnabled?rules.tripleStake:0))*100))} 元</span></div>
       <div className="settlement-basis">{[rules.singleEnabled?(ranked?`第1个生肖单肖${rules.singleStake}元`:`3个单肖各${rules.singleStake}元`):null,rules.pairEnabled?(ranked?`第2、3个生肖二连肖${rules.pairStake}元`:`3组二连肖各${rules.pairStake}元`):null,rules.tripleEnabled?`三连肖${rules.tripleStake}元`:null].filter(Boolean).join(' + ')||'未启用下注'}<span>倍数含本金 · 同肖计1次</span></div>
       <RuleSettings key={method} method={method} rules={rules} onChange={changeRules} specialZodiac={specialZodiacForDate(analysis.forecastFor)}/>
-      {ranked&&<div className="ranked-forecast"><h3>下一期购买组合 · {date(analysis.forecastFor)}</h3><p>使用首页三个候选的展示顺序；历史各期使用当时预测的候选与顺序。</p><PurchaseBreakdown candidates={forecastCandidates} rules={rules}/></div>}
+      {!ranked&&<div className="ranked-forecast"><h3>下一期候选 · {date(analysis.forecastFor)}</h3>
+        <p>{label} · {forecastCandidates.join('、')}</p></div>}
+      {ranked&&<div className="ranked-forecast"><h3>下一期购买组合 · {date(analysis.forecastFor)}</h3><p>按首页「{label}」的候选顺序组合。历史各期使用当时的预测顺序。</p><PurchaseBreakdown candidates={forecastCandidates} rules={rules}/></div>}
       <div className="ledger-summary"><div><span>累计盈亏</span><strong className={tone(summary.profitCents)}>{signed(summary.profitCents)}<small>元</small></strong></div><dl><div><dt>累计投入</dt><dd>{amount(summary.stakeCents)} 元</dd></div><div><dt>累计返还</dt><dd>{amount(summary.returnCents)} 元</dd></div><div><dt>盈亏率</dt><dd className={tone(summary.profitCents)}>{(summary.roi*100).toFixed(2)}%</dd></div></dl></div>
-      <div className="settlement-breakdown"><div className="settlement-breakdown-head"><span>{analysis.variants[selected].label}</span><span>投入</span><span>返还</span><span>盈亏</span></div>{[
+      <div className="settlement-breakdown"><div className="settlement-breakdown-head"><span>{label}</span><span>投入</span><span>返还</span><span>盈亏</span></div>{[
         {label:ranked?'第1个生肖单肖':'三个单肖',stake:summary.singleStakeCents,returned:summary.singleReturnCents,profit:summary.singleProfitCents},
         {label:ranked?'第2、3个生肖二连肖':'三组二连肖',stake:summary.pairStakeCents,returned:summary.pairReturnCents,profit:summary.pairProfitCents},
         {label:'三连肖',stake:summary.tripleStakeCents,returned:summary.tripleReturnCents,profit:summary.tripleProfitCents},
         {label:'合计',stake:summary.stakeCents,returned:summary.returnCents,profit:summary.profitCents},
       ].map(item=><div key={item.label}><span>{item.label}</span><span>{amount(item.stake)}</span><span>{amount(item.returned)}</span><strong className={tone(item.profit)}>{signed(item.profit)}</strong></div>)}</div>
     </section>
-    {children}
-    <section className="panel profit-detail-panel"><div className="panel-heading"><div><h2>{analysis.variants[selected].label} · 全部{current.rows.length}期明细</h2><p>{date(summary.from)} 至 {date(summary.to)}</p></div><span className="subtle-tag">最新在前</span></div><div className="backtest-coverage">已显示 {rows.length} / {current.rows.length} 期</div>
+    <Comparison analysis={analysis} metric={backtest.metric}/>
+    <section className="panel profit-detail-panel"><div className="panel-heading"><div><h2>{label} · 全部{current.rows.length}期明细</h2><p>{date(summary.from)} 至 {date(summary.to)}</p></div><span className="subtle-tag">最新在前</span></div><div className="backtest-coverage">已显示 {rows.length} / {current.rows.length} 期</div>
       <div className="mobile-performance-list">{rows.map(row=><MobileSettlement row={row} key={row.issue} rankedRules={ranked?rules:undefined}/>)}</div>
       <div className="table-scroll desktop-performance"><table className="performance-table settlement-table"><thead><tr><th>期号 / 日期</th><th>历史模拟候选</th><th>实际开奖生肖</th><th>命中</th><th>投入</th><th>单肖返还</th><th>二连返还</th><th>三连返还</th><th>当期盈亏</th><th>累计盈亏</th></tr></thead><tbody>{rows.map(row=><tr key={row.issue}><td>{row.issue}<small className="settlement-row-date">{date(row.time)} · 生肖1：{row.specialZodiac}</small></td><td><CandidatePills row={row}/>{ranked&&<PurchaseBreakdown candidates={row.candidates} rules={rules}/>}</td><td>{row.actualAnimals.join('、')}</td><td>{row.hitZodiacs.length}/3{row.tripleHit&&<span className="settlement-all-hit">全中</span>}</td><td>{amount(row.stakeCents)}</td><td>{amount(row.singleReturnCents)}</td><td>{amount(row.pairReturnCents)}</td><td>{amount(row.tripleReturnCents)}</td><td className={tone(row.profitCents)}>{signed(row.profitCents)}</td><td className={tone(row.cumulativeProfitCents)}>{signed(row.cumulativeProfitCents)}</td></tr>)}</tbody></table></div>
       {limit<current.rows.length&&<button className="load-more" onClick={()=>setLimit(n=>Math.min(n+10,current.rows.length))}>再显示10期<span>已显示 {rows.length}/{current.rows.length}期</span></button>}

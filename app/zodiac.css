@@ -9,11 +9,16 @@
 
 .weighted-forecast{margin:28px 0 24px}
 .weighted-forecast .section-title{flex-wrap:wrap;margin-bottom:12px}
-.weighted-options{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;margin-bottom:16px}
-.weighted-options .chart-periods{margin:0}
-.weighted-options .chart-periods button{font-size:14px;min-height:40px;padding:7px 10px}
-.weighted-options p{font-size:14px;line-height:1.65;color:var(--muted);margin:0}
+.weighted-note{font-size:14px;line-height:1.65;color:#566b62;margin:0 0 16px}
 @media(max-width:420px){
   .weighted-forecast .section-title h2{font-size:17px}
-  .weighted-options .chart-periods button{padding:7px 8px;font-size:13px}
+}
+
+.backtest-selector h3{font-size:16px;font-weight:600;margin:0 0 10px}
+.backtest-selector .chart-periods{margin:0 0 10px}
+.backtest-selector p{font-size:14px;color:#566b62;line-height:1.6;margin:0 0 18px}
+.profit-panel .chart-periods button{font-size:14px;min-height:42px}
+@media(max-width:580px){
+  .backtest-selector .chart-periods{display:grid;grid-template-columns:1fr 1fr}
+  .profit-panel .chart-periods button{padding:7px 5px;font-size:13px}
 }
