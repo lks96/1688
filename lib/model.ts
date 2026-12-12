@@ -112,6 +112,12 @@ export function selectRotation(probabilities:number[],history:number[][]){
   selected.sort((a,b)=>Math.round(scores[b]*1e10)-Math.round(scores[a]*1e10)||a-b);
   return {selected,scores,blocked,previous,added:selected.filter(z=>!previous.includes(z)),removed:previous.filter(z=>!selected.includes(z))};
 }
+function rotationOrder(rotation: ReturnType<typeof selectRotation>) {
+  const {selected, scores} = rotation;
+  return ZODIACS.map((_, z) => z).sort((a, b) =>
+    Number(selected.includes(b)) - Number(selected.includes(a)) ||
+    Math.round(scores[b] * 1e10) - Math.round(scores[a] * 1e10) || a - b);
+}
 function blank(){return {draws:0,brier:0,meanHits:0,anyHit:0,allHit:0};}
 function update(m:Metrics,p:number[],row:Draw,selected=top3(p)){const hit=selected.reduce((s,z)=>s+row.y[z],0);m.draws++;m.brier+=mean(p.map((v,z)=>(v-row.y[z])**2));m.meanHits+=hit;m.anyHit+=Number(hit>0);m.allHit+=Number(hit===3);}
 function finish(m:Metrics):Metrics {const n=m.draws;return {draws:n,brier:m.brier/n,meanHits:m.meanHits/n,anyHit:m.anyHit/n,allHit:m.allHit/n};}
@@ -119,7 +125,7 @@ function replayDraws(rows:Draw[]){
   const history:Draw[]=[],prefix:number[][]=[Array(12).fill(0)],rotationHistory:number[][]=[];
   let currentRotation:ReturnType<typeof selectRotation>;
   const validation={rotation:blank()},test={rotation:blank()};
-  const testPredictions:{row:Draw;predictions:Record<MethodId,number[]>;rotationSelection:number[];trainingThroughIssue:string;trainingThroughTime:string;trainingDraws:number}[]=[];
+  const testPredictions:{row:Draw;predictions:Record<MethodId,number[]>;rotationSelection:number[];ranking:string[];trainingThroughIssue:string;trainingThroughTime:string;trainingDraws:number}[]=[];
   function makePredictions(targetDate:string):Record<MethodId,number[]>{
     const t=history.length;
     if(history.at(-1)&&history.at(-1)!.time.slice(0,10)>=targetDate)throw new Error('预测输入包含当期或之后的数据');
@@ -136,7 +142,7 @@ function replayDraws(rows:Draw[]){
       const predictions=makePredictions(row.time.slice(0,10)),rotationSelection=[...currentRotation!.selected];
       const bucket=row.time.startsWith('2025')?validation:test;
       update(bucket.rotation,predictions.rotation,row,rotationSelection);
-      if(row.time.slice(0,4)>='2026')testPredictions.push({row,predictions,rotationSelection,trainingThroughIssue:history[t-1].issue,trainingThroughTime:history[t-1].time,trainingDraws:t});
+      if(row.time.slice(0,4)>='2026')testPredictions.push({row,predictions,rotationSelection,ranking:rotationOrder(currentRotation!).map(z=>ZODIACS[z]),trainingThroughIssue:history[t-1].issue,trainingThroughTime:history[t-1].time,trainingDraws:t});
       rotationHistory.push(rotationSelection);
     }
     history.push(row);
@@ -162,13 +168,13 @@ export function analyze(raw:RawDraw[],cutoff=chinaNow()){
   const predictions=replay.makePredictions(forecastFor),currentRotation=replay.rotation();
   const rank=(id:MethodId)=>{
     const values=predictions[id],base=baseProbabilities(forecastOffset);
-    return values.map((score,z)=>({zodiac:ZODIACS[z],score,strategyScore:currentRotation.scores[z],
+    return rotationOrder(currentRotation).map(z=>({zodiac:ZODIACS[z],score:values[z],strategyScore:currentRotation.scores[z],
       selected:currentRotation.selected.includes(z),base:base[z],
       last30:rows.slice(-30).reduce((s,r)=>s+r.y[z],0),
       last30Count:rows.slice(-30).reduce((s,r)=>s+r.counts[z],0),
       last90:rows.slice(-90).reduce((s,r)=>s+r.y[z],0),
       numbers:Array.from({length:49},(_,i)=>i+1).filter(n=>(forecastOffset-n+121)%12===z)
-    })).sort((a,b)=>Number(b.selected)-Number(a.selected)||Math.round(b.strategyScore*1e10)-Math.round(a.strategyScore*1e10)||ZODIACS.indexOf(a.zodiac)-ZODIACS.indexOf(b.zodiac));
+    }));
   };
   const reference={draws:testPredictions.length,brier:0,meanHits:0,anyHit:0,allHit:0};
   for(const {row} of testPredictions){
@@ -179,10 +185,10 @@ export function analyze(raw:RawDraw[],cutoff=chinaNow()){
   for(const key of ['meanHits','anyHit','allHit','brier'] as const)reference[key]/=reference.draws;
   const variants=Object.fromEntries(METHODS.map(method=>{
     const id=method.id,ranking=rank(id);
-    const fullPerformance=testPredictions.map(({row,predictions,rotationSelection,trainingThroughIssue,trainingThroughTime,trainingDraws})=>{
+    const fullPerformance=testPredictions.map(({row,predictions,rotationSelection,ranking,trainingThroughIssue,trainingThroughTime,trainingDraws})=>{
       const selected=rotationSelection;
       const hits=selected.reduce((s,z)=>s+row.y[z],0);
-      return {issue:row.issue,time:row.time,candidates:selected.map(z=>ZODIACS[z]),hits,actualAnimals:[...row.animals],actualNumbers:[...row.numbers],trainingThroughIssue,trainingThroughTime,trainingDraws,predictionScores:predictions[id]};
+      return {issue:row.issue,time:row.time,ranking,candidates:selected.map(z=>ZODIACS[z]),hits,actualAnimals:[...row.animals],actualNumbers:[...row.numbers],trainingThroughIssue,trainingThroughTime,trainingDraws,predictionScores:predictions[id]};
     });
     const key=(c:string[])=>[...c].sort().join(',');let changes=0;
     for(let i=1;i<fullPerformance.length;i++)if(key(fullPerformance[i].candidates)!==key(fullPerformance[i-1].candidates))changes++;
@@ -190,7 +196,7 @@ export function analyze(raw:RawDraw[],cutoff=chinaNow()){
     return [id,{...method,ranking,candidates:ranking.slice(0,3),metric:test[id],development:validation[id],performance:fullPerformance.reverse(),recentMeanHits:mean(last.map(r=>r.hits)),
       recentReference:reference.meanHits,recentHitCount:last.reduce((s,r)=>s+r.hits,0),setChangeRate:changes/Math.max(1,fullPerformance.length-1),
       sameAsPrevious:key(ranking.slice(0,3).map(r=>r.zodiac))===key(last.at(-1)!.candidates),historicalOnly:true}];
-  })) as Record<MethodId,{id:MethodId;label:string;name:string;description:string;target:'regular';ranking:ReturnType<typeof rank>;candidates:ReturnType<typeof rank>;metric:Metrics;development:Metrics;performance:{issue:string;time:string;candidates:string[];hits:number;actualAnimals:string[];actualNumbers:number[];trainingThroughIssue:string;trainingThroughTime:string;trainingDraws:number;predictionScores:number[]}[];recentMeanHits:number;recentReference:number;recentHitCount:number;setChangeRate:number;sameAsPrevious:boolean;historicalOnly:boolean}>;
+  })) as Record<MethodId,{id:MethodId;label:string;name:string;description:string;target:'regular';ranking:ReturnType<typeof rank>;candidates:ReturnType<typeof rank>;metric:Metrics;development:Metrics;performance:{issue:string;time:string;ranking:string[];candidates:string[];hits:number;actualAnimals:string[];actualNumbers:number[];trainingThroughIssue:string;trainingThroughTime:string;trainingDraws:number;predictionScores:number[]}[];recentMeanHits:number;recentReference:number;recentHitCount:number;setChangeRate:number;sameAsPrevious:boolean;historicalOnly:boolean}>;
   const rotationPolicy={minimumReplacements:2,maximumConsecutiveSelections:2,noRepeatWithin:7,scoreKind:'selection_score_not_probability',previous:currentRotation.previous.map(z=>ZODIACS[z]),added:currentRotation.added.map(z=>ZODIACS[z]),removed:currentRotation.removed.map(z=>ZODIACS[z]),blocked:currentRotation.blocked.map(z=>ZODIACS[z]),note:''};
   const normal=variants.rotation;
   const omissions=buildOmissions(rows);
@@ -217,6 +223,7 @@ export type HitMetrics = Pick<Metrics, 'draws' | 'meanHits' | 'anyHit' | 'allHit
 
 export function zodiacBacktest(analysis: Analysis, mode: ZodiacBacktestMode) {
   if (mode === 'rotation') return {
+    ranking: analysis.ranking.map(item=>item.zodiac),
     candidates: analysis.candidates,
     performance: analysis.variants.rotation.performance,
     metric: analysis.test.rotation,
@@ -226,8 +233,8 @@ export function zodiacBacktest(analysis: Analysis, mode: ZodiacBacktestMode) {
   const metric: HitMetrics = {draws, meanHits: 0, anyHit: 0, allHit: 0};
   const performance = [...analysis.performance].reverse().map(row => {
     const {time, issue, trainingThroughIssue, trainingThroughTime} = row;
-    const candidates = rankWeightedZodiacs(history, time.slice(0, 10))
-      .slice(0, 3).map(item => item.zodiac);
+    const ranking = rankWeightedZodiacs(history, time.slice(0, 10)).map(item => item.zodiac);
+    const candidates = ranking.slice(0, 3);
 
     // Observe the seven balls only after fixing the forecast and its order.
     const {actualAnimals, actualNumbers} = row;
@@ -237,8 +244,9 @@ export function zodiacBacktest(analysis: Analysis, mode: ZodiacBacktestMode) {
     metric.allHit += Number(hits === 3);
     const offset = (ZODIACS.indexOf(actualAnimals[0]) + actualNumbers[0] - 1) % 12;
     history.push({time, offset, animals: actualAnimals});
-    return {issue, time, trainingThroughIssue, trainingThroughTime, candidates, actualAnimals, hits};
+    return {issue, time, trainingThroughIssue, trainingThroughTime, ranking, candidates, actualAnimals, hits};
   }).reverse();
   for (const key of ['meanHits', 'anyHit', 'allHit'] as const) metric[key] /= draws;
-  return {candidates: analysis.weightedZodiacs.all, performance, metric};
+  const ranking = rankWeightedZodiacs(history, analysis.forecastFor).map(item => item.zodiac);
+  return {candidates: analysis.weightedZodiacs.all, ranking, performance, metric};
 }
